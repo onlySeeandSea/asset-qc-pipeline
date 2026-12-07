@@ -1,0 +1,93 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "asset-qc-pipeline"
+version = "0.1.0"
+description = "Headless 3D asset automation, validation and CI/CD pipeline (OpenUSD, glTF, Blender). Free tools only."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Graphics :: 3D Modeling",
+]
+# The core pipeline, validators and the glTF adapter use only the standard library.
+dependencies = []
+
+[project.optional-dependencies]
+# OpenUSD (.usd/.usda/.usdc) support: Pixar's official pip build of the USD Python API.
+usd = ["usd-core>=24.5"]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+    "mypy>=1.10",
+]
+# Blender (bpy) is NOT a pip dependency; it is provided by Blender's own interpreter
+# (blender --background). Only free tools are used: no Maya or Houdini.
+
+[project.scripts]
+asset-qc = "core.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["core*", "dcc*", "validators*"]
+
+[tool.setuptools.package-data]
+"*" = ["py.typed"]
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+python_files = ["test_*.py"]
+addopts = "-ra --strict-markers"
+markers = [
+    "dcc: integration test that needs a DCC executable (skipped when unavailable)",
+    "usd: test that needs the optional usd-core package (skipped when unavailable)",
+]
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+extend-exclude = ["reports"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "C4", "PTH"]
+ignore = ["PTH123"]  # open() is fine for small text files
+
+[tool.ruff.lint.per-file-ignores]
+# DCC smoke scripts must extend sys.path (and import the DCC) before project imports.
+"tests/integration/*_smoke.py" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["core", "dcc", "validators"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.11"
+mypy_path = "src"
+explicit_package_bases = true
+strict = true
+warn_unreachable = true
+pretty = true
+
+[[tool.mypy.overrides]]
+# DCC and OpenUSD APIs ship without type stubs.
+module = ["bpy", "bpy.*", "mathutils", "pxr", "pxr.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Adapters talk to untyped DCC APIs; keep them typed at their boundaries only.
+module = ["dcc.blender_adapter", "dcc.usd_adapter"]
+disallow_any_expr = false
+warn_return_any = false

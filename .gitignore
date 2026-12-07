@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.python-version
+
+# Tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Generated QC and test reports
+reports/
+
+# Heavy DCC binaries: never commit for routine CI (see docs/requirements.md)
+*.blend
+*.blend1
+*.fbx
+*.ma
+*.mb
+*.hip
+*.hiplc
+*.hipnc
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Claude Code local-only settings
+.claude/settings.local.json
+
+# One-time installer for protected files, and items queued for manual deletion
+_install/
+_to_delete/

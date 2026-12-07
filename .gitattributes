@@ -1,0 +1,4 @@
+# Keep fixtures byte-identical on every OS (test_fixtures.py compares them exactly).
+* text=auto eol=lf
+*.glb binary
+*.usdc binary

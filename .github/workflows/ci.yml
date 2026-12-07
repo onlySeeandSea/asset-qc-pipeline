@@ -1,0 +1,197 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      run_blender:
+        description: Run the headless Blender integration job
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  # Stage 1 + 2: environment setup and static checks
+  static-checks:
+    name: Static checks (Ruff, mypy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install development dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Ruff lint
+        run: ruff check . --output-format=github
+      - name: Ruff format check
+        run: ruff format --check .
+      - name: mypy
+        run: mypy src
+
+  # Stage 3: unit tests (no DCC software)
+  unit-tests:
+    name: Unit tests (Python ${{ matrix.python-version }})
+    needs: static-checks
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install development dependencies (with OpenUSD)
+        run: python -m pip install -e ".[dev,usd]"
+      - name: Architecture enforcement (no bpy/maya/hou in core or validators)
+        run: pytest -q tests/unit/test_architecture.py
+      - name: pytest
+        run: pytest -q --junitxml=reports/junit-py${{ matrix.python-version }}.xml
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-py${{ matrix.python-version }}
+          path: reports/junit-py${{ matrix.python-version }}.xml
+          if-no-files-found: warn
+
+  # Stage 4: QC verification with the real CLI
+  qc-verification:
+    name: QC verification (asset-qc CLI)
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install pipeline (with OpenUSD)
+        run: python -m pip install -e ".[usd]"
+      - name: Validate clean fixtures (any error-level violation fails this job)
+        run: >
+          asset-qc validate
+          tests/fixtures/assets/valid
+          tests/fixtures/assets/usd/valid
+          --output reports/qc-valid.json
+      - name: Validate broken fixtures (must exit 1, and every asset must fail)
+        shell: bash
+        run: |
+          set +e
+          asset-qc validate tests/fixtures/assets/invalid tests/fixtures/assets/usd/invalid \
+            --output reports/qc-invalid.json
+          status=$?
+          set -e
+          if [ "$status" -ne 1 ]; then
+            echo "::error::Expected exit code 1 for broken fixtures, got $status"
+            exit 1
+          fi
+          python - <<'PY'
+          import json, sys
+          data = json.load(open("reports/qc-invalid.json", encoding="utf-8"))
+          passed = [a["asset_path"] for a in data["assets"] if not a["summary"]["failed"]]
+          if passed:
+              sys.exit(f"Broken fixtures passed QC: {passed}")
+          print(f"{len(data['assets'])} broken fixtures correctly failed QC")
+          PY
+      - name: Upload QC reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qc-reports
+          path: reports/qc-*.json
+          if-no-files-found: error
+
+  docker:
+    name: Docker image (core pipeline)
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: asset-qc:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Validate fixtures inside the container
+        shell: bash
+        run: |
+          docker run --rm -v "$PWD/tests/fixtures/assets:/work/assets:ro" asset-qc:ci \
+            validate assets/valid assets/usd/valid
+          set +e
+          docker run --rm -v "$PWD/tests/fixtures/assets:/work/assets:ro" asset-qc:ci \
+            validate assets/invalid
+          status=$?
+          set -e
+          [ "$status" -eq 1 ] || { echo "::error::container exit code $status, expected 1"; exit 1; }
+
+  # Stage 5: optional DCC integration (Blender: free and open source)
+  blender-integration:
+    name: Blender headless integration
+    needs: unit-tests
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.run_blender) ||
+      vars.RUN_BLENDER_TESTS == 'true'
+    runs-on: ubuntu-latest
+    env:
+      BLENDER_VERSION: "4.2.3"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender runtime libraries (no GUI session, no xvfb needed)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 libegl1
+      - name: Cache Blender (GPL; redistribution permitted)
+        id: blender-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/blender
+          key: blender-${{ env.BLENDER_VERSION }}-linux-x64
+      - name: Download Blender
+        if: steps.blender-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          series="${BLENDER_VERSION%.*}"
+          url="https://download.blender.org/release/Blender${series}/blender-${BLENDER_VERSION}-linux-x64.tar.xz"
+          mkdir -p ~/blender
+          curl -fsSL "$url" | tar -xJ --strip-components=1 -C ~/blender
+      - name: Configure BLENDER_EXE
+        run: |
+          echo "BLENDER_EXE=$HOME/blender/blender" >> "$GITHUB_ENV"
+          "$HOME/blender/blender" --background --factory-startup --version
+      - name: Blender smoke test
+        run: >
+          "$BLENDER_EXE" --background --factory-startup --python-exit-code 1
+          --python tests/integration/blender_smoke.py
+          -- --report reports/blender-smoke.json
+      - name: Upload Blender QC report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-smoke-report
+          path: reports/blender-smoke.json
+          if-no-files-found: warn
