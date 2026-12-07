@@ -28,6 +28,9 @@ The design is explained in [`docs/architecture.md`](docs/architecture.md).
   | `PATH_PORTABILITY` | no drive letters, absolute or UNC paths in external references |
 
 - **Reports:** JSON records with `asset_path`, `rule_id`, `severity`, `message`.
+- **QC review tickets:** a management system (create, read, update, delete) for the work of
+  fixing failed assets. FastAPI + SQLite, with a web page and a REST API. Run QC creates a
+  ticket per failure, reopens regressions and closes what is fixed.
 - **Website:** <https://onlyseeandsea.github.io/asset-qc-pipeline/>, published by CI.
   - *How it works:* two step-by-step modules. **Pipeline** follows a real asset from
     file to exit code; **Automation** walks through what CI does on every push.
@@ -158,6 +161,49 @@ a result row to frame the node it refers to. Colours:
 `asset-qc site` always exits 0 because the page is a report. Use `asset-qc validate` as
 the pass/fail gate. Meshes over 300,000 triangles are listed but not drawn.
 
+## QC review tickets (management system)
+
+A small web app for tracking the fixes: each ticket is one QC problem on one asset, with a
+status (open, in progress, fixed, won't fix), priority, assignee, description and a
+history of every change.
+
+```bash
+pip install -e ".[app]"                      # FastAPI + uvicorn (free); SQLite is built in
+asset-qc serve --assets tests/fixtures/assets
+```
+
+Open <http://127.0.0.1:8000>. The data is kept in `qc-tickets.db` (`--db` to change it).
+
+- **Create:** New ticket, or **Run QC** to scan the `--assets` folder and create a ticket
+  for every error or warning. **Import report** does the same from a `qc-report.json`.
+- **Read:** status tabs with counts, search, priority/assignee filters and sorting.
+- **Update:** edit any field in the side panel, or change status straight from the table.
+- **Delete:** from the side panel, with a confirmation.
+- **Linked to QC:** running QC again reopens a fixed ticket if the problem comes back
+  and marks tickets fixed when QC no longer reports them. Won't-fix tickets are left alone.
+
+REST API (also browsable at <http://127.0.0.1:8000/docs>):
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/api/tickets` | list (`?status=active\|open\|in_progress\|fixed\|wont_fix&priority=&assignee=&asset=&q=&sort=`) |
+| POST | `/api/tickets` | create (201) |
+| GET | `/api/tickets/{id}` | read |
+| PATCH | `/api/tickets/{id}` | update some fields |
+| DELETE | `/api/tickets/{id}` | delete (204) |
+| GET | `/api/tickets/{id}/events` | history |
+| GET | `/api/stats` | counts by status and priority |
+| POST | `/api/qc/run` | run QC on `--assets` and sync tickets |
+| POST | `/api/qc/import` | sync tickets from a report |
+
+The server listens on this PC only (`127.0.0.1`) unless you pass `--host 0.0.0.0`. It has
+no login, so don't expose it to the internet. GitHub Pages can't host it because it needs
+a server; run it locally or in Docker:
+
+```bash
+docker run --rm -p 8000:8000 -v "$PWD:/work" asset-qc serve --host 0.0.0.0 --assets tests/fixtures/assets
+```
+
 ## Running headless Blender integration tests
 
 ```bash
@@ -233,11 +279,13 @@ Push this folder as its own repository; the workflow is `.github/workflows/ci.ym
 3. **QC verification:** valid fixtures must exit 0; broken fixtures must exit 1 and every
    one must fail. Reports uploaded as the `qc-reports` artifact.
 4. **Docker:** builds the image and validates the fixtures inside it.
-5. **Website:** builds the walkthrough and the 3D viewer, opens both in headless Chromium
+5. **QC review tickets app:** starts the server and clicks through Run QC, create, edit,
+   filter, inline status change, delete and import in headless Chromium.
+6. **Website:** builds the walkthrough and the 3D viewer, opens both in headless Chromium
    (steps through every module step, clicks every asset; fails on any JavaScript error or
    an asset that draws nothing), uploads screenshots as the `site-screenshots` artifact, and on `main` publishes it to GitHub Pages. In the
    repository settings, Pages must use **GitHub Actions** as its source.
-6. **Blender integration (optional):** run the workflow manually with "Run the headless
+7. **Blender integration (optional):** run the workflow manually with "Run the headless
    Blender integration job" ticked, or set the repository variable
    `RUN_BLENDER_TESTS=true`. Blender is downloaded once and cached.
 

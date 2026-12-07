@@ -19,6 +19,8 @@ any validator, threshold, report field or exit code.
 - `src/dcc/` – adapters. `gltf_adapter.py` (stdlib), `usd_adapter.py` (`pxr`, optional),
   `blender_adapter.py` (`bpy`), `runner.py` (builds headless Blender command lines, no
   DCC imports). Free tools only: no Maya or Houdini support.
+- `src/tracker/` – QC review tickets: a CRUD management app. `store.py` (stdlib SQLite,
+  tickets + history + QC sync), `api.py` (FastAPI, `app` extra), `static/index.html` (UI).
 - `tests/unit/` – fast tests, no DCC software. `tests/integration/` – DCC smoke scripts
   plus pytest wrappers that skip when the DCC executable is missing.
 - `tests/fixtures/` – procedural fixture generator and small committed fixtures (< 1 MB).
@@ -33,6 +35,7 @@ ruff format --check .            # formatting
 mypy src                         # type checking
 asset-qc validate tests/fixtures/assets/valid --output reports/qc.json
 asset-qc site tests/fixtures/assets --out site   # website: index.html walkthrough, viewer.html 3D
+asset-qc serve --assets tests/fixtures/assets    # tickets app on http://127.0.0.1:8000 (needs .[app])
 python tests/fixtures/generate_fixtures.py   # regenerate committed fixtures
 ```
 

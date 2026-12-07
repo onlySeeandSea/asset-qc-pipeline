@@ -5,14 +5,14 @@
 #   docker build -t asset-qc .
 #   docker run --rm -v "$PWD/tests/fixtures/assets:/work/assets:ro" asset-qc validate assets/valid
 #
-# Build without OpenUSD support (smaller image):  docker build --build-arg EXTRAS= -t asset-qc .
+# Build without OpenUSD or the web app (smaller image):  docker build --build-arg EXTRAS= -t asset-qc .
 # A Blender image is a separate concern: see README "Docker".
 
 ARG PYTHON_VERSION=3.11
 
 # ---- build stage: produce wheels for the project and its runtime extras
 FROM python:${PYTHON_VERSION}-slim AS build
-ARG EXTRAS=usd
+ARG EXTRAS=usd,app
 WORKDIR /src
 COPY pyproject.toml README.md ./
 COPY src ./src
@@ -36,5 +36,7 @@ RUN pip install --no-index --find-links=/tmp/wheels /tmp/wheels/*.whl \
 
 USER qc
 WORKDIR /work
+# The QC review tickets app: docker run -p 8000:8000 -v "$PWD:/work" asset-qc serve --host 0.0.0.0 --assets assets
+EXPOSE 8000
 ENTRYPOINT ["asset-qc"]
 CMD ["--help"]

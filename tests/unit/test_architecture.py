@@ -43,7 +43,7 @@ def python_files(package: str) -> list[Path]:
     return files
 
 
-@pytest.mark.parametrize("package", ["core", "validators"])
+@pytest.mark.parametrize("package", ["core", "validators", "tracker"])
 def test_no_dcc_imports(package: str) -> None:
     violations = [
         f"{path.relative_to(SRC).as_posix()}: {name}"

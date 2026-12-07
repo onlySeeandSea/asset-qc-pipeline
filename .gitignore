@@ -44,3 +44,8 @@ _to_delete/
 # Generated 3D QC viewer and its smoke-test screenshots
 site/
 site-smoke/
+
+# QC review tickets database (asset-qc serve)
+*.db
+*.db-journal
+tracker-smoke/

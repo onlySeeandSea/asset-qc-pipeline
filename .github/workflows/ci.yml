@@ -35,7 +35,7 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - name: Install development dependencies
-        run: python -m pip install -e ".[dev]"
+        run: python -m pip install -e ".[dev,app]"
       - name: Ruff lint
         run: ruff check . --output-format=github
       - name: Ruff format check
@@ -59,8 +59,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: pyproject.toml
-      - name: Install development dependencies (with OpenUSD)
-        run: python -m pip install -e ".[dev,usd]"
+      - name: Install development dependencies (with OpenUSD and the web app)
+        run: python -m pip install -e ".[dev,usd,app]"
       - name: Architecture enforcement (no bpy/maya/hou in core or validators)
         run: pytest -q tests/unit/test_architecture.py
       - name: pytest
@@ -227,6 +227,34 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
+
+  # QC review tickets: FastAPI + SQLite management app, clicked through in a real browser
+  tickets-app:
+    name: QC review tickets app (CRUD browser check)
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install pipeline, web app and Playwright
+        run: |
+          python -m pip install -e ".[usd,app]" "playwright>=1.45"
+          python -m playwright install --with-deps chromium
+      - name: Run QC, create, edit, filter, delete and import through the page
+        run: python tests/integration/tracker_smoke.py --screenshots tracker-smoke
+        env:
+          SMOKE_PRINT_SHOTS: "1"  # TEMP: branch-only remote screenshot review
+      - name: Upload app screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tickets-app-screenshots
+          path: tracker-smoke/
+          if-no-files-found: warn
 
   deploy-pages:
     name: Publish website to GitHub Pages
