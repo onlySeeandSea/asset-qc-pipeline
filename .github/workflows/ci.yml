@@ -216,6 +216,8 @@ jobs:
         run: asset-qc site tests/fixtures/assets --out site
       - name: Check both pages in headless Chromium (fails on any JS error or empty render)
         run: python tests/integration/site_smoke.py site --screenshots site-smoke
+        env:
+          SMOKE_PRINT_SHOTS: "1"  # TEMP: branch-only remote screenshot review
       - name: Upload viewer screenshots
         if: always()
         uses: actions/upload-artifact@v4
