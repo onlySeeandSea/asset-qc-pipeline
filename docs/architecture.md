@@ -143,7 +143,10 @@ and validators, never the other way round, and never imports a DCC API.
 
 ### Website (walkthrough + 3D viewer)
 
-`index.html` explains the system in two step-by-step modules. **Pipeline** traces one
+`index.html` starts with a video-style **Lesson**: nine chapters of hand-drawn SVG
+diagrams that animate on a dark lightboard with captions, a timeline and chapter list,
+explained through a tap-water analogy and using this build's real results. It then
+explains the system in two step-by-step modules. **Pipeline** traces one
 real asset from this run through discovery, adapter, scene, validators, report and exit
 code. **Automation** walks through the CI jobs. Each step is linkable (`#pipeline/3`).
 

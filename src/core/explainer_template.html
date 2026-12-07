@@ -6,7 +6,7 @@
 <title>How the asset QC pipeline works</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -55,6 +55,43 @@
   .module .go { font-weight: 700; }
   .facts { margin-top: 2.5rem; color: var(--ink-soft); }
   .facts strong { color: var(--ink); }
+
+  /* ---------- lesson (lightboard) */
+  .hand { font-family: "Kalam", "Comic Sans MS", "Segoe Print", cursive; }
+  .lesson-card { width: 100%; margin-bottom: 1.25rem; background: radial-gradient(circle at 30% 20%, #262c31, #0e1113 70%); position: relative; }
+  .lesson-card h2 { font-size: 2.3rem; color: var(--lit); font-weight: 700; }
+  .lesson-card .start { position: absolute; top: 1.2rem; right: 1.4rem; background: var(--lit); color: var(--ink); font-weight: 700; font-size: 0.85rem; padding: 0.15rem 0.6rem; border-radius: 3px; }
+  .lesson { max-width: 72rem; margin: 0 auto; padding: 1.75rem 1.5rem 3rem; }
+  .lesson > h1 { margin: 0 0 0.25rem; font-size: 2rem; letter-spacing: -0.01em; }
+  .lesson > .lede { margin: 0 0 1.25rem; color: var(--ink-soft); max-width: 70ch; }
+  .board { position: relative; aspect-ratio: 16 / 9; border-radius: 8px 8px 0 0; overflow: hidden; cursor: pointer;
+    background: radial-gradient(ellipse at 45% 40%, #1d2328 0%, #121619 55%, #0b0d0f 100%);
+    box-shadow: inset 0 0 90px rgba(0, 0, 0, 0.7); }
+  .board-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .board-chapter { position: absolute; top: 0.6rem; left: 1rem; margin: 0; color: var(--lit); font-size: clamp(1rem, 2.3vw, 1.6rem); font-weight: 700; text-shadow: 0 0 10px rgba(255, 217, 90, 0.5); pointer-events: none; }
+  .board text.hand { font-family: "Kalam", "Comic Sans MS", "Segoe Print", cursive; font-weight: 700; }
+  .ink-stroke { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset var(--d, 0.8s) ease-in-out var(--delay, 0s); }
+  .on .ink-stroke { stroke-dashoffset: 0; }
+  .ink-text { clip-path: inset(0 100% 0 0); transition: clip-path var(--d, 0.8s) linear var(--delay, 0s); }
+  .on .ink-text { clip-path: inset(0 0 0 0); }
+  .instant .ink-stroke, .instant .ink-text { transition: none; }
+  @media (prefers-reduced-motion: reduce) { .ink-stroke, .ink-text { transition: none; } }
+  .transport { display: flex; align-items: center; gap: 0.6rem; background: #15191c; color: #fff; padding: 0.55rem 0.75rem; border-radius: 0 0 8px 8px; }
+  .transport button { border: 0; border-radius: 4px; padding: 0.4rem 0.85rem; font-weight: 700; cursor: pointer; background: #2b3237; color: #fff; }
+  .transport .play { background: var(--lit); color: var(--ink); min-width: 5.2rem; }
+  .bar { position: relative; flex: 1; height: 0.55rem; background: #3a4248; border-radius: 4px; cursor: pointer; }
+  .bar .fill { position: absolute; inset: 0 auto 0 0; background: var(--lit); border-radius: 4px; }
+  .bar .mark { position: absolute; top: -2px; bottom: -2px; width: 3px; background: #15191c; }
+  .time { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 6.5rem; text-align: right; }
+  .caption { margin: 0.9rem auto 0; max-width: 62ch; text-align: center; font-size: 1.2rem; min-height: 3.6em; }
+  .chapters-title { font-size: 1.1rem; margin: 1.75rem 0 0.5rem; }
+  .chapters { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0.35rem 1rem; }
+  .chapters button { width: 100%; text-align: left; border: 0; background: none; padding: 0.45rem 0.6rem; border-radius: 4px; cursor: pointer; display: flex; gap: 0.75rem; font-weight: 600; }
+  .chapters button:hover { background: var(--panel-2); }
+  .chapters button[aria-current="true"] { background: var(--ink); color: #fff; }
+  .chapters .stamp { color: var(--focus); font-variant-numeric: tabular-nums; }
+  .chapters button[aria-current="true"] .stamp { color: var(--lit); }
+  .after { margin-top: 1.5rem; color: var(--ink-soft); }
 
   /* ---------- module view */
   .view { max-width: 76rem; margin: 0 auto; padding: 1.75rem 1.5rem 3rem; }
@@ -129,6 +166,10 @@
   .hint { color: var(--ink-soft); font-size: 0.85rem; }
 
   @media (max-width: 820px) {
+    .transport { flex-wrap: wrap; }
+    .bar { flex-basis: 100%; order: 5; }
+    .time { margin-left: auto; }
+    .caption { font-size: 1.05rem; }
     .scene3d { height: 15rem; }
     .scene3d .hint3d { display: none; }
     .stepper { grid-template-columns: 1fr; }
@@ -144,6 +185,7 @@
 <header class="top">
   <a class="brand" href="#">Asset QC pipeline</a>
   <nav aria-label="Modules">
+    <button class="tab" type="button" data-module="lesson">Lesson</button>
     <button class="tab" type="button" data-module="pipeline">Pipeline</button>
     <button class="tab" type="button" data-module="automation">Automation</button>
   </nav>
@@ -372,7 +414,13 @@ function landing() {
   };
   app.replaceChildren(h("section", { class: "landing" },
     h("h1", {}, "How the asset QC pipeline works"),
-    h("p", { class: "lede" }, "This tool checks 3D props before they reach a project: names, frozen transforms, Y-up, meters, watertight meshes, the triangle budget and portable paths. Pick a module to see how it works, one step at a time."),
+    h("p", { class: "lede" }, "This tool checks 3D props before they reach a project: names, frozen transforms, Y-up, meters, watertight meshes, the triangle budget and portable paths. New here? Watch the lesson first, then step through the details."),
+    h("button", { class: "module lesson-card", type: "button", onclick: () => go("lesson", 1) },
+      h("span", { class: "start" }, "Start here"),
+      h("h2", { class: "hand" }, "Watch the lesson"),
+      h("p", {}, `A ${Math.round(lessonTotal / 60)}-minute lightboard explainer: what the pipeline does, told with a tap-water analogy and drawn step by step.`),
+      h("ul", { class: "mini", "aria-label": "Chapters" }, LESSON.map((ch) => h("li", {}, ch.title))),
+      h("span", { class: "go" }, `Play ${LESSON.length} chapters`)),
     h("div", { class: "modules" }, card("pipeline"), card("automation")),
     h("p", { class: "facts" }, h("strong", {}, plural(DATA.assets.length, "sample asset")), ` checked in the latest build: ${DATA.assets.length - failed} passed, ${failed} failed. `,
       h("a", { href: "viewer.html" }, "See them in 3D"), ".")));
@@ -430,11 +478,380 @@ function setTabs(key) {
   document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-current", t.dataset.module === key ? "page" : "false"));
 }
 
+// ------------------------------------------------------------ lesson (lightboard explainer)
+// A video-style lesson: hand-drawn diagrams draw themselves on a dark "lightboard" while
+// captions explain them. Chapters, play/pause, a seekable timeline and keyboard control.
+const INK = { white: "#f4f4f0", pink: "#ff6fae", cyan: "#5fd4ff", yellow: "#ffd95a", green: "#7ef29a", orange: "#ffa94d" };
+const SVGNS = "http://www.w3.org/2000/svg";
+function svgEl(tag, attrs = {}, text) {
+  const node = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+let seed = 11;
+const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const jit = (v, a = 2.2) => +(v + (rand() - 0.5) * 2 * a).toFixed(1);
+const roughLine = (x1, y1, x2, y2) => `M${jit(x1)} ${jit(y1)} Q${jit((x1 + x2) / 2, 4)} ${jit((y1 + y2) / 2, 4)} ${jit(x2)} ${jit(y2)}`;
+function roughRect(x, y, w, h) {
+  return [roughLine(x, y, x + w, y), roughLine(x + w, y, x + w, y + h), roughLine(x + w, y + h, x, y + h), roughLine(x, y + h, x, y - 4)].join(" ");
+}
+function roughCircle(cx, cy, r) {
+  const pts = [];
+  for (let i = 0; i <= 26; i++) {
+    const a = (i / 24) * Math.PI * 2 - 0.4;
+    const rr = r * (1 + (rand() - 0.5) * 0.05);
+    pts.push(`${(cx + Math.cos(a) * rr).toFixed(1)} ${(cy + Math.sin(a) * rr).toFixed(1)}`);
+  }
+  return "M" + pts.join(" L");
+}
+function arrowPath(x1, y1, x2, y2) {
+  const a = Math.atan2(y2 - y1, x2 - x1), s = 22;
+  const h1 = [x2 - s * Math.cos(a - 0.45), y2 - s * Math.sin(a - 0.45)];
+  const h2 = [x2 - s * Math.cos(a + 0.45), y2 - s * Math.sin(a + 0.45)];
+  return `${roughLine(x1, y1, x2, y2)} M${h1[0].toFixed(1)} ${h1[1].toFixed(1)} L${x2} ${y2} L${h2[0].toFixed(1)} ${h2[1].toFixed(1)}`;
+}
+function wavePath(x, y, w, amp = 10, waves = 4) {
+  let d = `M${x} ${y}`;
+  const step = w / (waves * 2);
+  for (let i = 0; i < waves * 2; i++) d += ` q${step / 2} ${i % 2 ? amp : -amp} ${step} 0`;
+  return d;
+}
+const dropPath = (x, y, s = 1) => `M${x} ${y - 22 * s} C${x + 14 * s} ${y - 2 * s} ${x + 12 * s} ${y + 14 * s} ${x} ${y + 14 * s} C${x - 12 * s} ${y + 14 * s} ${x - 14 * s} ${y - 2 * s} ${x} ${y - 22 * s} Z`;
+
+function boardApi(group) {
+  let order = 0;
+  const add = (node, dur = 0.8) => {
+    node.style.setProperty("--delay", `${(order * 0.32).toFixed(2)}s`);
+    node.style.setProperty("--d", `${dur}s`);
+    order += 1;
+    group.append(node);
+    return node;
+  };
+  const stroke = (d, color, w = 4, dur) => add(svgEl("path", { d, stroke: color, "stroke-width": w, fill: "none",
+    "stroke-linecap": "round", "stroke-linejoin": "round", pathLength: 1, class: "ink-stroke" }), dur);
+  const b = {
+    line: (x1, y1, x2, y2, c = INK.white, w) => stroke(roughLine(x1, y1, x2, y2), c, w),
+    arrow: (x1, y1, x2, y2, c = INK.white, w) => stroke(arrowPath(x1, y1, x2, y2), c, w),
+    rect: (x, y, w, h, c = INK.white, sw) => stroke(roughRect(x, y, w, h), c, sw, 1.1),
+    circle: (cx, cy, r, c = INK.white, sw) => stroke(roughCircle(cx, cy, r), c, sw, 1),
+    path: (d, c = INK.white, w, dur) => stroke(d, c, w, dur),
+    wave: (x, y, w, c = INK.cyan, amp, waves) => stroke(wavePath(x, y, w, amp, waves), c, 4, 1),
+    drop: (x, y, c = INK.cyan, s = 1) => stroke(dropPath(x, y, s), c, 3.5, 0.6),
+    tick: (x, y, c = INK.green, s = 1) => stroke(`M${x - 16 * s} ${y} L${x - 4 * s} ${y + 14 * s} L${x + 20 * s} ${y - 18 * s}`, c, 6, 0.5),
+    cross: (x, y, c = INK.pink, s = 1) => stroke(`M${x - 16 * s} ${y - 16 * s} L${x + 16 * s} ${y + 16 * s} M${x + 16 * s} ${y - 16 * s} L${x - 16 * s} ${y + 16 * s}`, c, 6, 0.5),
+    text: (x, y, str, c = INK.white, size = 40, anchor = "start") =>
+      add(svgEl("text", { x, y, fill: c, "font-size": size, "text-anchor": anchor, class: "ink-text hand" }, str), 0.25 + str.length * 0.035),
+    file: (x, y, label, c = INK.white) => {
+      stroke(`M${x} ${y} L${x + 90} ${y} L${x + 125} ${y + 35} L${x + 125} ${y + 160} L${x} ${y + 160} Z M${x + 90} ${y} L${x + 90} ${y + 35} L${x + 125} ${y + 35}`, c, 4, 1);
+      if (label) b.text(x + 62, y + 108, label, INK.yellow, 34, "middle");
+    },
+    crate: (x, y, s, c = INK.orange, lidless = true) => { // open-topped box drawn in 3D-ish lines
+      const w = 120 * s, h = 90 * s, d = 45 * s;
+      stroke(roughRect(x, y, w, h), c);
+      stroke(`M${x} ${y} L${x + d} ${y - d} L${x + w + d} ${y - d} L${x + w} ${y} M${x + w + d} ${y - d} L${x + w + d} ${y + h - d} L${x + w} ${y + h}`, c, 4, 1);
+      if (!lidless) stroke(roughLine(x + d * 0.5, y - d * 0.5, x + w + d * 0.5, y - d * 0.5), c);
+    },
+  };
+  return b;
+}
+
+function buildLesson() {
+  const T0 = T;
+  const ex = T0 ? fileName(T0.path) : "a broken asset";
+  const exScene = T0 && T0.scene;
+  const passedCount = DATA.assets.length - failed;
+  const shortRule = { NODE_NAMING: "names", XFORM_FROZEN: "frozen", COORD_UP_AXIS: "Y-up", UNIT_SCALE: "meters",
+    GEOM_MANIFOLD: "watertight", TRI_BUDGET: "budget", PATH_PORTABILITY: "paths" };
+  const checks = T0 ? T0.checks : DATA.rules.map((r) => ({ id: r.id, status: "pass" }));
+  const ruleOrder = ["NODE_NAMING", "XFORM_FROZEN", "COORD_UP_AXIS", "UNIT_SCALE", "GEOM_MANIFOLD", "TRI_BUDGET", "PATH_PORTABILITY"];
+  const filterBoxes = (b, y) => {
+    b.line(120, y, 1480, y, INK.cyan, 5);
+    b.line(120, y + 70, 1480, y + 70, INK.cyan, 5);
+    ruleOrder.forEach((id, i) => {
+      const x = 190 + i * 190;
+      b.rect(x - 55, y - 30, 110, 130, INK.white);
+      b.text(x, y + 160, shortRule[id], INK.yellow, 30, "middle");
+    });
+  };
+  const filterMarks = (b, y) => ruleOrder.forEach((id, i) => {
+    const c = checks.find((k) => k.id === id);
+    if (c && c.status === "fail") b.cross(190 + i * 190, y + 35, INK.pink, 1.3); else b.tick(190 + i * 190, y + 35);
+  });
+
+  return [
+    { title: "What is an asset QC pipeline?", beats: [
+      { say: "Every 3D prop in a game or film starts life as a file made by an artist.",
+        draw: (b) => { b.file(150, 330, ".glb"); b.text(212, 560, "3D file", INK.white, 38, "middle"); } },
+      { say: "Before that file reaches the project, it should be checked automatically, the same way every time.",
+        draw: (b) => { b.arrow(300, 410, 540, 410); b.rect(560, 270, 420, 280, INK.cyan); b.text(770, 425, "QC pipeline", INK.cyan, 54, "middle"); } },
+      { say: "Out comes a clear answer: pass, or fail with the reasons why.",
+        draw: (b) => { b.arrow(990, 360, 1170, 270, INK.green); b.text(1190, 280, "PASS", INK.green, 56); b.tick(1360, 262);
+          b.arrow(990, 470, 1170, 560, INK.pink); b.text(1190, 580, "FAIL", INK.pink, 56); b.text(1190, 630, "+ the reasons", INK.pink, 34); } },
+      { say: "That's the whole idea. The rest of this lesson opens the box and looks inside.",
+        draw: (b) => { b.text(770, 230, "let's look inside", INK.yellow, 40, "middle"); b.arrow(770, 245, 770, 300, INK.yellow); } },
+    ] },
+    { title: "Think of tap water", beats: [
+      { say: "Think about the water that comes out of your tap. It doesn't start out clean.",
+        draw: (b) => { b.path("M1290 260 L1420 260 L1420 330 M1290 230 L1290 290 M1380 330 L1460 330 L1460 360", INK.white, 5); b.drop(1440, 420); b.text(1375, 200, "your tap", INK.white, 36, "middle"); } },
+      { say: "It starts in a river or a reservoir: raw, untreated, from many sources.",
+        draw: (b) => { b.wave(80, 600, 300); b.wave(100, 640, 260); b.wave(80, 680, 300); b.text(230, 560, "reservoir", INK.cyan, 38, "middle"); } },
+      { say: "Pipes carry it to a treatment plant, where it is filtered and tested.",
+        draw: (b) => { b.path("M390 610 L600 610 M390 650 L600 650", INK.cyan, 5); b.rect(610, 470, 330, 230, INK.white);
+          b.path("M610 470 L775 380 L940 470", INK.white, 4); b.text(775, 560, "treatment", INK.white, 38, "middle"); b.text(775, 610, "filter + test", INK.yellow, 30, "middle"); } },
+      { say: "Only water that passes every test reaches homes. Anything unsafe is stopped at the plant.",
+        draw: (b) => { b.path("M950 560 L1200 560 L1200 300 L1285 300 M950 600 L1240 600 L1240 340 L1285 340", INK.cyan, 5);
+          b.arrow(775, 710, 775, 800, INK.pink); b.text(775, 850, "unsafe water stopped", INK.pink, 32, "middle"); b.cross(905, 800); } },
+      { say: "An asset QC pipeline works exactly the same way, only the water is 3D files.",
+        draw: (b) => { b.text(230, 760, "artists' files", INK.yellow, 34, "middle"); b.text(1375, 500, "your project", INK.yellow, 34, "middle"); b.text(775, 340, "QC rules", INK.yellow, 34, "middle"); } },
+    ] },
+    { title: "Where the assets come from", beats: [
+      { say: "Assets come from many places: artists working in Blender, other studios, or an asset store.",
+        draw: (b) => { [["Blender", 180], ["studios", 450], ["asset store", 720]].forEach(([t, y]) => { b.circle(220, y, 85); b.text(220, y + 12, t, INK.white, 30, "middle"); }); } },
+      { say: "They arrive in different formats: glTF, GLB and OpenUSD.",
+        draw: (b) => { b.text(450, 235, ".gltf", INK.yellow, 36); b.text(450, 425, ".glb", INK.yellow, 36); b.text(470, 730, ".usd / .usda", INK.yellow, 36); } },
+      { say: `They all land in one folder that the pipeline checks. This build found ${plural(DATA.assets.length, "file")}.`,
+        draw: (b) => { b.arrow(320, 200, 900, 400); b.arrow(320, 450, 900, 450); b.arrow(320, 700, 900, 500);
+          b.path("M920 360 L1010 360 L1040 390 L1300 390 L1300 580 L920 580 Z", INK.cyan, 5, 1); b.text(1110, 500, "assets/", INK.cyan, 46, "middle");
+          b.text(1110, 660, `${DATA.assets.length} files`, INK.yellow, 40, "middle"); } },
+      { say: "Like a reservoir that is fed by several rivers.",
+        draw: (b) => { b.wave(950, 760, 320); b.wave(970, 800, 280); } },
+    ] },
+    { title: "Intake: one common shape", beats: [
+      { say: "Every format stores a model differently, so first an adapter reads the file.",
+        draw: (b) => { [["glTF", 230], ["USD", 430], ["Blender", 630]].forEach(([t, y]) => { b.text(110, y + 12, t, INK.yellow, 40); b.arrow(290, y, 470, 430); });
+          b.path("M480 300 L700 380 L700 480 L480 560 Z", INK.white, 5, 1); b.text(590, 445, "adapter", INK.white, 36, "middle"); } },
+      { say: "The adapter turns every file into the same simple scene: a tree of nodes, each with a transform and maybe a mesh.",
+        draw: (b) => { b.arrow(710, 430, 880, 430); b.circle(1110, 250, 42, INK.cyan); b.circle(980, 430, 36, INK.cyan); b.circle(1240, 430, 36, INK.cyan); b.circle(1240, 610, 36, INK.cyan);
+          b.line(1085, 285, 1000, 400, INK.cyan); b.line(1135, 285, 1220, 400, INK.cyan); b.line(1240, 466, 1240, 574, INK.cyan); b.text(1110, 740, "one common scene", INK.cyan, 40, "middle"); } },
+      { say: "Like a water intake: whatever the source, the plant receives one standard flow.",
+        draw: (b) => { b.wave(110, 800, 560, INK.cyan, 8, 6); b.text(390, 860, "one standard flow", INK.cyan, 34, "middle"); } },
+      { say: exScene ? `For example, ${ex} becomes ${plural(exScene.nodes.length, "node")} with ${exScene.triangles} triangles, ${exScene.upAxis}-up, in meters.` : "Files that can't be opened are reported straight away.",
+        draw: (b) => { if (exScene) { b.rect(1330, 180, 250, 170, INK.yellow); b.text(1455, 230, ex, INK.yellow, 26, "middle");
+          b.text(1455, 280, `${exScene.nodes.length} nodes`, INK.white, 30, "middle"); b.text(1455, 325, `${exScene.triangles} triangles`, INK.white, 30, "middle"); } } },
+    ] },
+    { title: "Treatment: the 7 rules", beats: [
+      { say: "Now the scene flows through 7 checks, one after another, like filters in the plant.",
+        draw: (b) => filterBoxes(b, 250) },
+      { say: "Names must follow the studio pattern, like PRP underscore Crate underscore GEO.",
+        draw: (b) => { b.text(190, 560, "PRP_Crate_GEO", INK.green, 36); b.tick(540, 548); b.text(190, 620, "crate_grp", INK.pink, 36); b.cross(420, 608); } },
+      { say: "Watertight is meant literally: if you filled the mesh with water, a hole would make it leak.",
+        draw: (b) => { b.crate(900, 600, 1.4); b.text(1010, 470, "no lid = a hole!", INK.pink, 36, "middle"); b.arrow(1010, 485, 1010, 545, INK.pink); b.drop(1020, 790); b.drop(1070, 840); b.drop(1120, 800); } },
+      { say: `Each filter that finds a problem writes it down. For ${ex}, only the watertight check fails.`,
+        draw: (b) => { filterMarks(b, 250); const i = ruleOrder.indexOf("GEOM_MANIFOLD");
+          if (checks.some((k) => k.id === "GEOM_MANIFOLD" && k.status === "fail")) b.circle(190 + i * 190, 285, 95, INK.pink, 5); } },
+    ] },
+    { title: "The report and the exit code", beats: [
+      { say: "Every finding goes into a JSON report: which file, which rule, how serious, and what's wrong.",
+        draw: (b) => { b.rect(140, 170, 520, 560, INK.white); b.rect(330, 140, 140, 60, INK.white);
+          ["asset_path", "rule_id", "severity", "message"].forEach((t, i) => { b.text(190, 300 + i * 110, t, INK.yellow, 40); b.line(190, 320 + i * 110, 600, 320 + i * 110, INK.white, 2); }); } },
+      { say: "Then the run ends with a single number, the exit code, that other programs can read.",
+        draw: (b) => { [[860, "0"], [1110, "1"], [1360, "2"]].forEach(([x, n]) => { b.circle(x, 360, 95); b.text(x, 395, n, INK.white, 110, "middle"); }); } },
+      { say: "Zero means safe to use. One means a check failed, like a boil-water notice. Two means the tool was used wrongly.",
+        draw: (b) => { b.text(860, 530, "safe", INK.green, 40, "middle"); b.text(1110, 530, "failed", INK.pink, 40, "middle"); b.text(1360, 530, "wrong use", INK.yellow, 40, "middle"); } },
+      { say: T0 ? `${ex} ends with exit code ${T0.exit}, because its mesh has a hole.` : "A failing asset ends with exit code 1.",
+        draw: (b) => { b.circle(1110, 360, 120, INK.pink, 6); b.crate(880, 690, 0.9); b.arrow(1030, 680, 1090, 600, INK.pink); } },
+    ] },
+    { title: "Automatic, on every push", beats: [
+      { say: "Running checks by hand is easy to forget, so they run automatically whenever code is pushed to GitHub.",
+        draw: (b) => { b.rect(140, 300, 230, 150, INK.white); b.line(110, 470, 400, 470, INK.white, 5); b.text(255, 390, "code", INK.yellow, 36, "middle");
+          b.arrow(420, 380, 640, 380, INK.white); b.text(530, 350, "git push", INK.yellow, 32, "middle");
+          b.path("M700 420 C660 420 650 350 710 345 C715 290 800 280 820 330 C850 300 920 320 905 370 C950 380 940 430 900 430 Z", INK.cyan, 5, 1); b.text(800, 400, "GitHub", INK.cyan, 32, "middle"); } },
+      { say: "GitHub Actions runs the same plant every time: static checks, tests, QC on sample assets, Docker, and this website.",
+        draw: (b) => { ["checks", "tests", "QC", "Docker", "website"].forEach((t, i) => { const x = 230 + i * 280; b.rect(x - 95, 600, 190, 110, INK.white); b.text(x, 668, t, INK.white, 34, "middle"); if (i) b.arrow(x - 185, 655, x - 105, 655, INK.white); });
+          b.arrow(800, 440, 230, 590, INK.cyan); } },
+      { say: "If anything fails, the build turns red and nothing broken gets published.",
+        draw: (b) => { b.cross(790, 560); b.text(790, 790, "red build: stop", INK.pink, 40, "middle"); } },
+      { say: "Like a plant that tests every batch of water, not just once a year.",
+        draw: (b) => { b.wave(1050, 330, 420, INK.cyan); b.text(1260, 400, "every batch", INK.cyan, 36, "middle"); } },
+    ] },
+    { title: "Fixing what failed", beats: [
+      { say: "Reporting a failure isn't enough. Somebody has to fix it.",
+        draw: (b) => { b.crate(130, 380, 1.1); b.cross(260, 300); b.arrow(340, 400, 520, 400, INK.white); } },
+      { say: "So each failure becomes a ticket, with an owner, a priority and a status.",
+        draw: (b) => { b.rect(530, 260, 390, 300, INK.yellow); b.text(560, 330, "Rename crate_grp", INK.white, 34); b.text(560, 400, "owner: Mika", INK.yellow, 32); b.text(560, 450, "priority: high", INK.pink, 32); b.text(560, 500, "status: open", INK.cyan, 32); } },
+      { say: "When QC passes again, the ticket closes itself. If the problem comes back, it reopens.",
+        draw: (b) => { b.text(1180, 260, "open", INK.pink, 40, "middle"); b.text(1400, 450, "in progress", INK.yellow, 36, "middle"); b.text(1180, 650, "fixed", INK.green, 40, "middle");
+          b.arrow(1240, 280, 1370, 410, INK.white); b.arrow(1370, 490, 1240, 620, INK.white); b.path("M1120 640 C1045 560 1045 350 1110 275 M1084 283 L1110 275 L1108 302", INK.pink, 4); b.text(1035, 470, "reopen", INK.pink, 30, "end"); } },
+      { say: "Like a maintenance crew with a work order for every leak.",
+        draw: (b) => { b.drop(760, 680); b.text(760, 780, "a work order per leak", INK.cyan, 34, "middle"); } },
+    ] },
+    { title: "From raw files to a clean project", beats: [
+      { say: "So here is the whole journey, from an artist's file to a clean project.",
+        draw: (b) => { const labels = ["files", "adapter", "scene", "7 rules", "report", "exit code", "tickets"];
+          labels.forEach((t, i) => { const x = 140 + i * 220; b.circle(x, 300, 70, i === 3 ? INK.yellow : INK.white); b.text(x, 312, t, INK.white, t.length > 7 ? 26 : 30, "middle"); if (i) b.arrow(x - 145, 300, x - 75, 300, INK.cyan); }); } },
+      { say: `This build checked ${plural(DATA.assets.length, "asset")}: ${passedCount} passed and ${failed} failed, exactly as designed.`,
+        draw: (b) => { b.text(500, 560, String(passedCount), INK.green, 140, "middle"); b.text(500, 630, "passed", INK.green, 40, "middle");
+          b.text(1100, 560, String(failed), INK.pink, 140, "middle"); b.text(1100, 630, "failed", INK.pink, 40, "middle"); } },
+      { say: "Next, step through the Pipeline with real data, or look at the assets in 3D.",
+        draw: (b) => { b.arrow(800, 700, 520, 790, INK.yellow); b.text(470, 845, "Pipeline", INK.yellow, 40, "middle"); b.arrow(800, 700, 1080, 790, INK.yellow); b.text(1130, 845, "3D viewer", INK.yellow, 40, "middle"); } },
+    ] },
+  ];
+}
+
+const LESSON = buildLesson();
+let lessonTotal = 0;
+for (const ch of LESSON) {
+  ch.start = lessonTotal;
+  for (const beat of ch.beats) {
+    beat.start = lessonTotal;
+    beat.dur = Math.max(4.2, beat.say.length * 0.062);
+    lessonTotal += beat.dur;
+  }
+  ch.end = lessonTotal;
+}
+const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const player = { ch: 0, beat: 0, playing: false, elapsed: 0, last: 0, raf: 0, els: null };
+window.__qcLesson = { chapters: LESSON.length, beats: LESSON.map((c) => c.beats.length), state: () => ({ ch: player.ch, beat: player.beat, playing: player.playing }) };
+
+function drawBoard(animateLast) {
+  const ch = LESSON[player.ch];
+  const svg = player.els.svg;
+  svg.querySelectorAll("g.beat").forEach((g) => g.remove());
+  seed = 11 + player.ch * 97;
+  ch.beats.slice(0, player.beat + 1).forEach((beat, i) => {
+    const g = svgEl("g", { class: "beat", filter: "url(#glow)" });
+    svg.append(g);
+    beat.draw(boardApi(g));
+    const parts = [...g.children];
+    const gap = Math.min(0.32, (beat.dur * 0.6) / Math.max(parts.length, 1));
+    parts.forEach((node, k) => node.style.setProperty("--delay", `${(k * gap).toFixed(2)}s`));
+    const animate = animateLast && i === player.beat && !reducedMotion;
+    if (animate) { g.getBoundingClientRect(); requestAnimationFrame(() => g.classList.add("on")); }
+    else g.classList.add("on", "instant");
+  });
+  player.els.chapterTitle.textContent = ch.title;
+  player.els.caption.textContent = ch.beats[player.beat].say;
+  player.els.board.setAttribute("aria-label", `Lightboard drawing for chapter ${player.ch + 1}: ${ch.title}`);
+  player.els.chapters.querySelectorAll("button").forEach((btn, i) => btn.setAttribute("aria-current", i === player.ch ? "true" : "false"));
+  updateTime();
+}
+function nowTime() { return LESSON[player.ch].beats[player.beat].start + player.elapsed; }
+function updateTime() {
+  const t = Math.min(nowTime(), lessonTotal);
+  player.els.fill.style.width = `${(t / lessonTotal) * 100}%`;
+  player.els.time.textContent = `${clock(t)} / ${clock(lessonTotal)}`;
+  player.els.bar.setAttribute("aria-valuenow", String(Math.round(t)));
+  player.els.bar.setAttribute("aria-valuetext", `${clock(t)}, chapter ${player.ch + 1}: ${LESSON[player.ch].title}`);
+}
+function goBeat(ch, beat, animate = true) {
+  player.ch = Math.max(0, Math.min(ch, LESSON.length - 1));
+  player.beat = Math.max(0, Math.min(beat, LESSON[player.ch].beats.length - 1));
+  player.elapsed = 0;
+  drawBoard(animate);
+}
+function step(dir) {
+  const { ch, beat } = player;
+  if (dir > 0) {
+    if (beat < LESSON[ch].beats.length - 1) goBeat(ch, beat + 1);
+    else if (ch < LESSON.length - 1) goBeat(ch + 1, 0);
+    else { setPlaying(false); player.elapsed = LESSON[ch].beats[beat].dur; updateTime(); }
+  } else if (beat > 0) goBeat(ch, beat - 1, false);
+  else if (ch > 0) goBeat(ch - 1, LESSON[ch - 1].beats.length - 1, false);
+}
+function seek(t) {
+  for (let c = 0; c < LESSON.length; c++) {
+    if (t < LESSON[c].end || c === LESSON.length - 1) {
+      const beats = LESSON[c].beats;
+      let b = beats.findIndex((bt) => t < bt.start + bt.dur);
+      if (b < 0) b = beats.length - 1;
+      goBeat(c, b, false);
+      player.elapsed = Math.max(0, Math.min(t - beats[b].start, beats[b].dur - 0.01));
+      updateTime();
+      return;
+    }
+  }
+}
+function tick(ts) {
+  if (!player.playing) return;
+  const dt = player.last ? (ts - player.last) / 1000 : 0;
+  player.last = ts;
+  player.elapsed += dt;
+  if (player.elapsed >= LESSON[player.ch].beats[player.beat].dur) step(1);
+  updateTime();
+  if (player.playing) player.raf = requestAnimationFrame(tick);
+}
+function setPlaying(on) {
+  const atEnd = player.ch === LESSON.length - 1 && player.beat === LESSON[player.ch].beats.length - 1 && player.elapsed >= LESSON[player.ch].beats[player.beat].dur - 0.01;
+  if (on && atEnd) goBeat(0, 0);
+  player.playing = on;
+  player.last = 0;
+  cancelAnimationFrame(player.raf);
+  if (on) player.raf = requestAnimationFrame(tick);
+  if (player.els) {
+    player.els.play.textContent = on ? "Pause" : "Play";
+    player.els.play.setAttribute("aria-pressed", String(on));
+  }
+}
+
+function lessonView(chapterNumber) {
+  setTabs("lesson");
+  setPlaying(false);
+  document.title = "Lesson: what is an asset QC pipeline?";
+  const svg = svgEl("svg", { viewBox: "0 0 1600 900", class: "board-svg", "aria-hidden": "true" });
+  const defs = svgEl("defs");
+  const filter = svgEl("filter", { id: "glow", x: "-20%", y: "-20%", width: "140%", height: "140%" });
+  filter.append(svgEl("feGaussianBlur", { stdDeviation: "3", result: "blur" }));
+  const merge = svgEl("feMerge");
+  merge.append(svgEl("feMergeNode", { in: "blur" }), svgEl("feMergeNode", { in: "SourceGraphic" }));
+  filter.append(merge);
+  defs.append(filter);
+  svg.append(defs);
+
+  const chapterTitle = h("p", { class: "board-chapter hand" });
+  const board = h("div", { class: "board", role: "img", tabindex: "0" }, svg, chapterTitle);
+  const caption = h("p", { class: "caption", "aria-live": "polite" });
+  const fill = h("div", { class: "fill" });
+  const bar = h("div", { class: "bar", role: "slider", tabindex: "0", "aria-label": "Lesson timeline", "aria-valuemin": "0", "aria-valuemax": String(Math.round(lessonTotal)) },
+    fill, LESSON.slice(1).map((ch) => h("span", { class: "mark", style: `left:${(ch.start / lessonTotal) * 100}%` })));
+  const play = h("button", { class: "play", type: "button", "aria-pressed": "false", onclick: () => setPlaying(!player.playing) }, "Play");
+  const time = h("span", { class: "time" });
+  const chapters = h("ol", { class: "chapters" }, LESSON.map((ch, i) =>
+    h("li", {}, h("button", { type: "button", onclick: () => { goBeat(i, 0); location.hash = `lesson/${i + 1}`; } },
+      h("span", { class: "stamp" }, clock(ch.start)), ch.title))));
+  player.els = { svg, board, caption, fill, bar, play, time, chapters, chapterTitle };
+
+  bar.addEventListener("click", (e) => { const r = bar.getBoundingClientRect(); seek(((e.clientX - r.left) / r.width) * lessonTotal); });
+  const keys = (e) => {
+    if (e.key === " " || e.key === "k") { e.preventDefault(); setPlaying(!player.playing); }
+    if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
+    if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
+  };
+  board.addEventListener("keydown", keys);
+  bar.addEventListener("keydown", keys);
+  board.addEventListener("click", () => setPlaying(!player.playing));
+
+  app.replaceChildren(h("section", { class: "lesson" },
+    h("h1", {}, "What is an asset QC pipeline?"),
+    h("p", { class: "lede" }, `A ${Math.round(lessonTotal / 60)}-minute lesson in the style of a lightboard explainer. Press Play, or step through with the arrows. It uses real results from this build.`),
+    board,
+    h("div", { class: "transport" },
+      h("button", { class: "skip", type: "button", "aria-label": "Previous step", onclick: () => step(-1) }, "Back"),
+      play,
+      h("button", { class: "skip", type: "button", "aria-label": "Next step", onclick: () => step(1) }, "Next"),
+      bar, time),
+    caption,
+    h("h2", { class: "chapters-title" }, "Chapters"),
+    chapters,
+    h("p", { class: "after" }, "Want the details? ", h("a", { href: "#pipeline/1" }, "Step through the Pipeline"), ", ", h("a", { href: "#automation/1" }, "the Automation"), ", or open the ", h("a", { href: "viewer.html" }, "3D viewer"), ".")));
+  goBeat(Math.max(0, Math.min((chapterNumber || 1) - 1, LESSON.length - 1)), 0, true);
+  window.__qcExplainer.module = "lesson";
+  window.__qcExplainer.step = player.ch + 1;
+  document.dispatchEvent(new CustomEvent("qc:view", { detail: { module: null } }));
+}
+
 // ------------------------------------------------------------ routing (#pipeline/3)
 function go(key, step) { location.hash = `${key}/${step}`; }
 function route() {
   const [key, step] = location.hash.replace(/^#/, "").split("/");
-  if (MODULES[key]) {
+  if (key !== "lesson" && player.playing) setPlaying(false);
+  if (key === "lesson") {
+    const n = parseInt(step, 10) || 1;
+    if (window.__qcExplainer.module === "lesson" && player.els && document.contains(player.els.board)) {
+      if (player.ch !== n - 1) goBeat(n - 1, 0);
+    } else { lessonView(n); window.scrollTo(0, 0); }
+  } else if (MODULES[key]) {
     const changedModule = window.__qcExplainer.module !== key;
     moduleView(key, parseInt(step, 10) || 1);
     const title = document.getElementById("step-title");
@@ -445,7 +862,7 @@ function route() {
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => go(t.dataset.module, 1)));
 document.addEventListener("keydown", (e) => {
   const { module, step } = window.__qcExplainer;
-  if (!module || e.target.closest("input, textarea")) return;
+  if (!module || module === "lesson" || e.target.closest("input, textarea")) return;
   if (e.key === "ArrowRight" && step < MODULES[module].steps.length) go(module, step + 1);
   if (e.key === "ArrowLeft" && step > 1) go(module, step - 1);
 });

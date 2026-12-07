@@ -32,6 +32,9 @@ The design is explained in [`docs/architecture.md`](docs/architecture.md).
   fixing failed assets. FastAPI + SQLite, with a web page and a REST API. Run QC creates a
   ticket per failure, reopens regressions and closes what is fixed.
 - **Website:** <https://onlyseeandsea.github.io/asset-qc-pipeline/>, published by CI.
+  - *Lesson* (start here): a 3-minute, video-style lightboard explainer. Diagrams draw
+    themselves in neon marker while captions explain them, using a tap-water analogy, with
+    play/pause, a timeline and chapters.
   - *How it works:* two step-by-step modules. **Pipeline** follows a real asset from
     file to exit code; **Automation** walks through what CI does on every push.
   - *3D viewer* (`viewer.html`): every asset in 3D next to its QC results, failing parts
@@ -145,7 +148,8 @@ Report paths are relative to the current folder (change it with `--root`) and al
 asset-qc site tests/fixtures/assets --out site
 ```
 
-Open `site/index.html` for the walkthrough: choose **Pipeline** or **Automation**, then
+Open `site/index.html` and start with the **Lesson** (Play, Back/Next, the timeline, the
+chapter list, or Space and the arrow keys). Then choose **Pipeline** or **Automation**, and
 move through the steps with Next/Back, the step list, the flow diagram or the arrow keys.
 Each step has its own link (`#pipeline/3`). The Pipeline steps show real results for one
 of the assets you passed in.

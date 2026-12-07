@@ -87,19 +87,56 @@ def print_shot(page: Page, label: str) -> None:
     print(f"[shot] {label} {base64.b64encode(data).decode('ascii')}")
 
 
+def walk_lesson(page: Page, index: Path, shots: Path | None, errors: list[str]) -> None:
+    """The lightboard lesson: every chapter and step draws and captions; playback runs."""
+    page.goto(index.resolve().as_uri())
+    page.locator("button.lesson-card").click()
+    page.wait_for_function("window.__qcExplainer.module === 'lesson'")
+    beats = page.evaluate("window.__qcLesson.beats")
+    if page.locator(".chapters button").count() != len(beats):
+        errors.append("lesson chapter list does not match the chapters")
+    captions = set()
+    for chapter, count in enumerate(beats, start=1):
+        for beat in range(count):
+            state = page.evaluate("window.__qcLesson.state()")
+            if (state["ch"], state["beat"]) != (chapter - 1, beat):
+                errors.append(f"lesson: expected chapter {chapter} step {beat + 1}, got {state}")
+            if page.locator(".board-svg g.beat").count() != beat + 1:
+                errors.append(f"lesson chapter {chapter} step {beat + 1}: board not drawn")
+            captions.add(page.locator(".caption").inner_text())
+            if beat == count - 1 and shots:
+                page.wait_for_timeout(3000)
+                page.locator(".board").screenshot(path=str(shots / f"lesson-{chapter}.png"))
+            page.click("button[aria-label='Next step']")
+        print(f"[site-smoke] lesson chapter {chapter}/{len(beats)}: {count} steps")
+    if len(captions) != sum(beats):
+        errors.append("lesson: some steps share a caption or have none")
+    page.locator(".chapters button").first.click()
+    page.click(".play")
+    page.wait_for_timeout(2500)
+    if not page.evaluate("window.__qcLesson.state().playing"):
+        errors.append("lesson: Play did not start playback")
+    if page.locator(".time").inner_text().startswith("00:00 "):
+        errors.append("lesson: the clock did not move while playing")
+    page.locator(".board").press(" ")
+    if page.evaluate("window.__qcLesson.state().playing"):
+        errors.append("lesson: Space did not pause")
+
+
 def walk_explainer(
     page: Page, index: Path, shots: Path | None, errors: list[str], stubbed: bool
 ) -> None:
     page.goto(index.resolve().as_uri())
     page.wait_for_function("window.__qcExplainer && window.__qcExplainer.ready", timeout=30_000)
-    if page.locator("button.module").count() != 2:
-        errors.append("landing page should offer 2 modules")
+    if page.locator("button.module").count() != 3:
+        errors.append("landing page should offer the lesson and 2 modules")
     if shots:
         shots.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(shots / "explainer-landing.png"), full_page=True)
+    walk_lesson(page, index, shots, errors)
     for module_index, module in enumerate(("pipeline", "automation")):
         page.goto(index.resolve().as_uri())
-        page.locator("button.module").nth(module_index).click()
+        page.locator(".modules button.module").nth(module_index).click()
         page.wait_for_function(f"window.__qcExplainer.module === '{module}'")
         total = page.evaluate(f"window.__qcExplainer.steps.{module}")
         for step in range(1, total + 1):
