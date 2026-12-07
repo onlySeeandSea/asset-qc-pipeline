@@ -15,7 +15,9 @@ can be tested on a machine without internet access (no triangle checks then).
 from __future__ import annotations
 
 import argparse
+import base64
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -23,7 +25,7 @@ from pathlib import Path
 from playwright.sync_api import Page, Route, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-THREE_STUB = """
+STUB_CORE = """
 const handler = {
   get(target, prop) {
     if (prop === Symbol.toPrimitive) return () => 0;
@@ -39,17 +41,55 @@ const handler = {
   construct() { return make(); },
 };
 function make() { return new Proxy(function () {}, handler); }
-export const WebGLRenderer = make(), Scene = make(), PerspectiveCamera = make(),
-  HemisphereLight = make(), DirectionalLight = make(), GridHelper = make(), AxesHelper = make(),
-  Group = make(), Box3 = make(), Vector3 = make(), BufferGeometry = make(),
-  BufferAttribute = make(), Float32BufferAttribute = make(), LineBasicMaterial = make(),
-  LineSegments = make(), MeshStandardMaterial = make(), Mesh = make(), BoxHelper = make(),
-  DoubleSide = 2;
-export const OrbitControls = make();
 """
 
 
-def walk_explainer(page: Page, index: Path, shots: Path | None, errors: list[str]) -> None:
+def three_stub(*pages: str) -> str:
+    """A do-nothing three.js stand-in exporting every name the pages use."""
+    names: set[str] = set()
+    for html in pages:
+        names.update(re.findall(r"THREE\.([A-Za-z_][A-Za-z0-9_]*)", html))
+        for group in re.findall(r"import \{([^}]*)\} from \"three/addons/", html):
+            names.update(n.strip() for n in group.split(",") if n.strip())
+    exports = "\n".join(f"export const {n} = make();" for n in sorted(names))
+    return STUB_CORE + exports
+
+
+def check_3d(page: Page, module: str, step: int, errors: list[str]) -> None:
+    """The 3D scene must be loaded, painted, and lit on the same stage as the 2D flow."""
+    try:
+        page.wait_for_function(
+            f"window.__qc3d && window.__qc3d.ready && window.__qc3d.module === '{module}'",
+            timeout=15_000,
+        )
+    except PlaywrightTimeout:
+        errors.append(f"{module} step {step}: 3D scene did not load")
+        return
+    page.wait_for_timeout(1100)  # let the camera finish gliding
+    lit_2d = page.evaluate(
+        "[...document.querySelectorAll('.flow .stage')]"
+        ".findIndex(s => s.classList.contains('active'))"
+    )
+    state = page.evaluate("({...window.__qc3d})")
+    if state["active"] != lit_2d:
+        errors.append(f"{module} step {step}: 3D lights stage {state['active']}, flow {lit_2d}")
+    if not state["painted"]:
+        errors.append(f"{module} step {step}: 3D scene drew nothing")
+    if step in (1, 4) or (module == "automation" and step == 7):
+        print_shot(page, f"{module}-{step}")
+
+
+def print_shot(page: Page, label: str) -> None:
+    """Print a small JPEG of the 3D scene as base64 (SMOKE_PRINT_SHOTS=1), for remote review."""
+    if os.environ.get("SMOKE_PRINT_SHOTS") != "1":
+        return
+    data = page.locator(".scene3d").screenshot(type="jpeg", quality=55)
+    print(f"[shot] {label} {base64.b64encode(data).decode('ascii')}")
+
+
+def walk_explainer(
+    page: Page, index: Path, shots: Path | None, errors: list[str], stubbed: bool
+) -> None:
     page.goto(index.resolve().as_uri())
     page.wait_for_function("window.__qcExplainer && window.__qcExplainer.ready", timeout=30_000)
     if page.locator("button.module").count() != 2:
@@ -72,6 +112,8 @@ def walk_explainer(page: Page, index: Path, shots: Path | None, errors: list[str
                 errors.append(f"{module} step {step}: no single lit stage in the flow")
             if not page.locator(".detail .body").inner_text().strip():
                 errors.append(f"{module} step {step}: empty step")
+            if not stubbed:
+                check_3d(page, module, step, errors)
             if shots:
                 page.screenshot(path=str(shots / f"explainer-{module}-{step}.png"), full_page=True)
             title = page.locator("#step-title").inner_text()
@@ -97,6 +139,7 @@ def main() -> int:
 
     viewer_page = args.site / "viewer.html"
     html = viewer_page.read_text(encoding="utf-8")
+    stub_js = three_stub(html, (args.site / "index.html").read_text(encoding="utf-8"))
     match = re.search(r'<script id="qc-data" type="application/json">(.*?)</script>', html, re.S)
     if not match:
         print("[site-smoke] FAIL: no embedded QC data")
@@ -117,14 +160,14 @@ def main() -> int:
             def offline(route: Route) -> None:
                 url = route.request.url
                 if "/three@" in url:
-                    route.fulfill(status=200, content_type="text/javascript", body=THREE_STUB)
+                    route.fulfill(status=200, content_type="text/javascript", body=stub_js)
                 elif url.startswith("http"):
                     route.fulfill(status=200, body="")  # fonts
                 else:
                     route.continue_()
 
             page.route("**/*", offline)
-        walk_explainer(page, args.site / "index.html", args.screenshots, errors)
+        walk_explainer(page, args.site / "index.html", args.screenshots, errors, args.stub_three)
         page.goto(viewer_page.resolve().as_uri())
         page.wait_for_function("window.__qcViewer && window.__qcViewer.ready", timeout=30_000)
 

@@ -7,6 +7,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
 <style>
   :root {
     --card: #7a7e82; --card-deep: #63676b;
@@ -55,6 +61,19 @@
   .view > h1 { margin: 0 0 0.25rem; font-size: 2rem; letter-spacing: -0.01em; }
   .view > .lede { margin: 0 0 1.5rem; color: var(--ink-soft); max-width: 70ch; }
 
+  .scene3d { position: relative; height: 24rem; border-radius: 6px 6px 0 0; overflow: hidden; display: none;
+    background: radial-gradient(ellipse at 50% 35%, #8a8e92, #5f6367 75%); }
+  .scene3d.ready { display: block; }
+  .scene3d.ready + .flow { border-radius: 0 0 6px 6px; }
+  .scene3d canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
+  .scene3d .labels { position: absolute; inset: 0; pointer-events: none; }
+  .scene3d .tag { pointer-events: auto; cursor: pointer; border: 0; font: inherit; font-weight: 700; font-size: 0.85rem;
+    color: #fff; background: rgba(31, 35, 40, 0.72); padding: 0.2rem 0.55rem; border-radius: 3px; white-space: nowrap; }
+  .scene3d .tag.on { background: var(--lit); color: var(--ink); }
+  .scene3d .chip { font-size: 0.72rem; font-weight: 600; color: var(--ink); background: rgba(255, 255, 255, 0.85);
+    padding: 0.05rem 0.35rem; border-radius: 2px; white-space: nowrap; pointer-events: none; }
+  .scene3d .chip.bad { background: #ffd9d5; color: #8f1d15; }
+  .scene3d .hint3d { position: absolute; right: 0.75rem; bottom: 0.6rem; color: #fff; font-size: 0.8rem; opacity: 0.85; pointer-events: none; }
   .flow { display: flex; align-items: stretch; gap: 0; overflow-x: auto; padding: 1.2rem; border-radius: 6px;
     background: radial-gradient(circle at 50% 30%, var(--card), var(--card-deep)); margin-bottom: 1.5rem; }
   .stage { flex: 1 0 7.5rem; display: flex; align-items: center; }
@@ -110,6 +129,8 @@
   .hint { color: var(--ink-soft); font-size: 0.85rem; }
 
   @media (max-width: 820px) {
+    .scene3d { height: 15rem; }
+    .scene3d .hint3d { display: none; }
     .stepper { grid-template-columns: 1fr; }
     .steps { display: flex; overflow-x: auto; border-left: 0; border-bottom: 2px solid var(--line); }
     .steps button { white-space: nowrap; }
@@ -136,6 +157,13 @@
 const DATA = JSON.parse(document.getElementById("qc-data").textContent);
 const T = DATA.trace;
 const app = document.getElementById("app");
+window.__qcData = DATA;
+// Persistent 3D host: moved between renders so the WebGL scene survives step changes.
+// It stays hidden unless the 3D module loads (no internet or no WebGL: the 2D flow remains).
+const host3d = document.createElement("div");
+host3d.className = "scene3d";
+host3d.setAttribute("role", "img");
+window.__qc3dHost = host3d;
 window.__qcExplainer = { ready: false, module: null, step: 0, steps: {} };
 
 // ------------------------------------------------------------ tiny DOM helpers
@@ -349,6 +377,7 @@ function landing() {
     h("p", { class: "facts" }, h("strong", {}, plural(DATA.assets.length, "sample asset")), ` checked in the latest build: ${DATA.assets.length - failed} passed, ${failed} failed. `,
       h("a", { href: "viewer.html" }, "See them in 3D"), ".")));
   window.__qcExplainer.module = null;
+  document.dispatchEvent(new CustomEvent("qc:view", { detail: { module: null } }));
 }
 
 function moduleView(key, stepNumber) {
@@ -383,8 +412,13 @@ function moduleView(key, stepNumber) {
             key === "pipeline" ? "Continue to Automation" : "Back to Pipeline")));
 
   app.replaceChildren(h("section", { class: "view" },
-    h("h1", {}, mod.title), h("p", { class: "lede" }, mod.lede), flow,
+    h("h1", {}, mod.title), h("p", { class: "lede" }, mod.lede), host3d, flow,
     h("div", { class: "stepper" }, steps, detail)));
+  host3d.setAttribute("aria-label", `3D model of the ${mod.title.toLowerCase()}: ${mod.stages.map((s) => s[1]).join(", ")}. Current stage: ${mod.stages[activeStage][1]}.`);
+  document.dispatchEvent(new CustomEvent("qc:view", { detail: {
+    module: key, active: activeStage, stages: mod.stages.map((s) => s[1]),
+    firstSteps: mod.stages.map((s) => mod.steps.findIndex((st) => st.stage === s[0]) + 1),
+  } }));
   const lit = flow.querySelector(".stage.active");
   if (lit) flow.scrollLeft = lit.offsetLeft - (flow.clientWidth - lit.clientWidth) / 2;
   const current = steps.querySelector('[aria-current="step"]');
@@ -415,9 +449,505 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight" && step < MODULES[module].steps.length) go(module, step + 1);
   if (e.key === "ArrowLeft" && step > 1) go(module, step - 1);
 });
+document.addEventListener("qc:view", (e) => { window.__qcLastView = e.detail; });
 window.addEventListener("hashchange", route);
 route();
 window.__qcExplainer.ready = true;
+</script>
+<script type="module">
+// 3D model of the pipeline and automation flows. Stations on a conveyor, one per stage;
+// a token rides to the current stage, the camera follows, and clicking a station jumps there.
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+
+const host = window.__qc3dHost;
+const DATA = window.__qcData;
+const T = DATA.trace;
+const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const info = (window.__qc3d = { ready: false, module: null, active: -1, painted: 0 });
+
+const SPACING = 3.4;
+const LIT = new THREE.Color(0xffd36b);
+const C = { body: 0xc9ccd0, dark: 0x3d4146, belt: 0x2c3034, pass: 0x2f9e6a, fail: 0xd9443a,
+  warn: 0xe0a83a, paper: 0xf4f5f6, blue: 0x2f6fb5, steel: 0x9aa0a6 };
+
+// ------------------------------------------------------------------ renderer and scene
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+host.append(renderer.domElement);
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.domElement.className = "labels";
+host.append(labelRenderer.domElement);
+const hint = document.createElement("p");
+hint.className = "hint3d";
+hint.textContent = "Drag to look around. Click a station to open its step.";
+host.append(hint);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x64686c, 16, 38);
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 200);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enablePan = false;
+controls.enableZoom = false; // never hijack page scrolling
+controls.enableDamping = !reduced;
+controls.minPolarAngle = 0.35;
+controls.maxPolarAngle = Math.PI * 0.46;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x50555a, 2.0));
+const sun = new THREE.DirectionalLight(0xffffff, 1.7);
+sun.position.set(4, 8, 6);
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshStandardMaterial({ color: 0x777b7f, roughness: 1 }));
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+
+// ------------------------------------------------------------------ helpers
+function mat(color, { glow = false, ...extra } = {}) {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.08, ...extra });
+  m.emissive = LIT.clone();
+  m.emissiveIntensity = 0;
+  m.userData.glow = glow;
+  return m;
+}
+function mesh(geometry, material, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geometry, material);
+  m.position.set(x, y, z);
+  return m;
+}
+const box = (w, h, d, color, x, y, z) => mesh(new THREE.BoxGeometry(w, h, d), mat(color), x, y, z);
+function textTexture(lines, { w = 512, h = 384, bg = "#f4f5f6", fg = "#1f2328", size = 30, pad = 28, align = "left" } = {}) {
+  const canvas = document.createElement("canvas");
+  canvas.width = w; canvas.height = h;
+  const g = canvas.getContext("2d");
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.textAlign = align;
+  let y = pad;
+  for (const line of lines) {
+    const px = line.size ?? size;
+    g.font = `${line.weight ?? 600} ${px}px Barlow, "Segoe UI", sans-serif`;
+    g.fillStyle = line.color ?? fg;
+    y += px * 1.1;
+    g.fillText(line.text, align === "center" ? w / 2 : pad, y);
+    y += px * 0.28;
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+function faceMaterials(color, frontTexture) {
+  const side = mat(color);
+  const front = mat(0xffffff, { map: frontTexture });
+  return [side, side, side, side, front, side]; // +z face carries the texture
+}
+function tag(text, cls = "tag") {
+  const el = document.createElement(cls === "tag" ? "button" : "span");
+  el.className = cls;
+  el.textContent = text;
+  if (cls === "tag") { el.type = "button"; el.tabIndex = -1; el.setAttribute("aria-hidden", "true"); }
+  return new CSS2DObject(el);
+}
+const statusColor = (s) => (s === "fail" ? C.fail : s === "warn" ? C.warn : C.pass);
+
+// ------------------------------------------------------------------ pipeline stations
+function stFiles() {
+  const g = new THREE.Group();
+  const top = textTexture([{ text: ".gltf", size: 64, weight: 700 }, { text: ".glb", size: 64, weight: 700, color: "#565d65" },
+    { text: ".usd", size: 64, weight: 700, color: "#2f6fb5" }], { w: 256, h: 320 });
+  for (let i = 0; i < 4; i++) {
+    const card = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.25, 0.05), i === 3 ? faceMaterials(C.paper, top) : mat(C.paper));
+    card.position.set(-0.18 + i * 0.12, 0.75 + i * 0.03, -0.25 + i * 0.12);
+    card.rotation.set(-0.12, -0.25 + i * 0.08, 0);
+    g.add(card);
+  }
+  return g;
+}
+function stAdapter() {
+  const g = new THREE.Group();
+  g.add(box(0.2, 1.7, 0.2, C.dark, -0.8, 0.85, 0), box(0.2, 1.7, 0.2, C.dark, 0.8, 0.85, 0), box(1.8, 0.2, 0.2, C.dark, 0, 1.75, 0));
+  const ring = mesh(new THREE.TorusGeometry(0.52, 0.06, 12, 48), mat(C.blue), 0, 0.95, 0);
+  ring.userData.spin = true;
+  g.add(ring);
+  const lens = mesh(new THREE.CircleGeometry(0.46, 40), mat(0xbfd6ee, { transparent: true, opacity: 0.45, glow: false }), 0, 0.95, 0);
+  g.add(lens);
+  return g;
+}
+function stScene() {
+  const g = new THREE.Group();
+  const pts = [[0, 1.75, 0], [-0.6, 1.15, 0.1], [0.6, 1.15, -0.1], [-0.85, 0.5, 0.2], [-0.25, 0.5, 0], [0.6, 0.5, -0.1]];
+  const links = [[0, 1], [0, 2], [1, 3], [1, 4], [2, 5]];
+  const v = (p) => new THREE.Vector3(...p);
+  for (const [a, b] of links) {
+    const start = v(pts[a]), end = v(pts[b]);
+    const len = start.distanceTo(end);
+    const rod = mesh(new THREE.CylinderGeometry(0.035, 0.035, len, 8), mat(C.steel));
+    rod.position.copy(start).lerp(end, 0.5);
+    rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.clone().sub(start).normalize());
+    g.add(rod);
+  }
+  pts.forEach((p, i) => g.add(mesh(new THREE.SphereGeometry(i === 0 ? 0.2 : 0.15, 24, 16), mat(i >= 3 ? C.blue : C.body), ...p)));
+  return g;
+}
+function stValidators(station) {
+  const g = new THREE.Group();
+  const checks = T ? T.checks : DATA.rules.map((r) => ({ id: r.id, status: "pass" }));
+  checks.forEach((c, i) => {
+    const angle = Math.PI * (0.15 + (0.7 * i) / Math.max(checks.length - 1, 1));
+    const x = Math.cos(angle) * -0.95, z = Math.sin(angle) * -0.55;
+    const height = 0.55 + (i % 3) * 0.18;
+    const color = statusColor(c.status);
+    const pillar = mesh(new THREE.CylinderGeometry(0.11, 0.13, height, 20), mat(color, { glow: false }), x, height / 2 + 0.05, z);
+    const cap = mesh(new THREE.SphereGeometry(0.12, 16, 12), mat(color, { glow: false }), x, height + 0.13, z);
+    cap.material.emissiveIntensity = c.status === "fail" ? 0.8 : 0.25;
+    cap.material.emissive = new THREE.Color(color);
+    g.add(pillar, cap);
+    if (c.status !== "pass") {
+      const chip = tag(c.id, c.status === "fail" ? "chip bad" : "chip");
+      chip.position.set(x, height + 0.4, z);
+      chip.visible = false;
+      station.details.push(chip);
+      g.add(chip);
+    }
+  });
+  const passed = checks.filter((c) => c.status === "pass").length;
+  const summary = tag(`${passed} of ${checks.length} rules passed`, "chip");
+  summary.position.set(1.45, 0.3, -0.35);
+  summary.visible = false;
+  station.details.push(summary);
+  g.add(summary);
+  return g;
+}
+function stReport() {
+  const g = new THREE.Group();
+  const r = T ? T.report : null;
+  const lines = [{ text: "QC report", size: 34, weight: 700 }];
+  if (r) {
+    lines.push({ text: r.asset_path.split("/").pop(), size: 24, color: "#565d65" });
+    for (const res of r.results.slice(0, 3)) {
+      lines.push({ text: res.rule_id, size: 26, weight: 700, color: res.severity === "ERROR" ? "#c8322a" : "#9a6a0e" });
+      lines.push({ text: `severity: ${res.severity}`, size: 22, weight: 500 });
+    }
+    if (!r.results.length) lines.push({ text: "No problems found", size: 26, color: "#2f7d57" });
+    lines.push({ text: `${r.summary.passed} of ${r.summary.total} checks passed`, size: 24, color: "#565d65" });
+  }
+  const tablet = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.6, 0.07), faceMaterials(C.dark, textTexture(lines, { w: 400, h: 512 })));
+  tablet.position.set(0, 1.0, 0);
+  tablet.rotation.x = -0.12;
+  g.add(tablet, box(0.5, 0.2, 0.4, C.dark, 0, 0.12, 0.05));
+  return g;
+}
+function stExit() {
+  const g = new THREE.Group();
+  const code = T ? T.exit : DATA.exitAll ?? 0;
+  const color = code === 0 ? "#2f7d57" : code === 1 ? "#c8322a" : "#9a6a0e";
+  const face = textTexture([{ text: String(code), size: 230, weight: 700, color }, { text: "exit code", size: 40, color: "#565d65" }],
+    { w: 320, h: 320, align: "center", pad: 0 });
+  const cube = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.05, 1.05), Array.from({ length: 6 }, () => mat(0xffffff, { map: face })));
+  cube.position.set(0, 0.62, 0);
+  cube.rotation.y = -0.35;
+  cube.userData.turn = true;
+  g.add(cube);
+  return g;
+}
+
+// ------------------------------------------------------------------ automation stations
+function stEdit() {
+  const g = new THREE.Group();
+  g.add(box(1.4, 0.45, 0.9, C.dark, 0, 0.22, 0), box(1.15, 0.05, 0.75, C.steel, 0, 0.48, 0.05));
+  const code = textTexture([
+    { text: "def validate(scene):", size: 26, color: "#9cdcfe" }, { text: "    return results", size: 26, color: "#ce9178" },
+    { text: "", size: 14 }, { text: "ruff check --fix", size: 24, color: "#b5cea8" }, { text: "All checks passed!", size: 24, color: "#6ad69a" }],
+    { w: 448, h: 288, bg: "#1f2328", fg: "#e9ebed" });
+  const screen = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 0.04), faceMaterials(C.steel, code));
+  screen.position.set(0, 0.86, -0.3);
+  screen.rotation.x = -0.18;
+  g.add(screen);
+  return g;
+}
+function stPush() {
+  const g = new THREE.Group();
+  const arrow = new THREE.Group();
+  arrow.add(mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.8, 16), mat(C.blue), 0, 0.4, 0));
+  arrow.add(mesh(new THREE.ConeGeometry(0.24, 0.38, 24), mat(C.blue), 0, 0.98, 0));
+  arrow.position.y = 0.1;
+  arrow.userData.bob = true;
+  g.add(arrow);
+  [[-0.35, 1.65, 0, 0.32], [0.05, 1.78, 0, 0.4], [0.42, 1.62, 0, 0.3], [0.05, 1.55, 0.15, 0.3]].forEach(([x, y, z, r]) =>
+    g.add(mesh(new THREE.SphereGeometry(r, 24, 16), mat(C.paper), x, y, z)));
+  return g;
+}
+function stStatic() {
+  const g = new THREE.Group();
+  const lens = new THREE.Group();
+  lens.add(mesh(new THREE.TorusGeometry(0.42, 0.07, 14, 48), mat(C.dark)));
+  lens.add(mesh(new THREE.CircleGeometry(0.4, 40), mat(0xd7e7f5, { transparent: true, opacity: 0.5, glow: false })));
+  const handle = mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.7, 16), mat(C.dark), 0.42, -0.42, 0);
+  handle.rotation.z = Math.PI / 4;
+  lens.add(handle);
+  lens.position.set(0, 1.25, 0);
+  lens.rotation.y = -0.4;
+  g.add(lens);
+  const page = textTexture([{ text: "ruff check", size: 30, weight: 700 }, { text: "ruff format", size: 30, weight: 700 },
+    { text: "mypy --strict", size: 30, weight: 700 }], { w: 320, h: 220 });
+  const sheet = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.62, 0.03), faceMaterials(C.paper, page));
+  sheet.position.set(-0.15, 0.36, 0.1);
+  sheet.rotation.x = -1.1;
+  g.add(sheet);
+  return g;
+}
+function stTests(station) {
+  const g = new THREE.Group();
+  [-0.4, 0.4].forEach((x, col) => {
+    for (let row = 0; row < 6; row++) {
+      for (let k = 0; k < 2; k++) g.add(box(0.2, 0.2, 0.2, C.pass, x + (k - 0.5) * 0.24, 0.12 + row * 0.24, 0));
+    }
+    const chip = tag(col === 0 ? "Python 3.11" : "Python 3.12", "chip");
+    chip.position.set(x, 1.7, 0);
+    chip.visible = false;
+    station.details.push(chip);
+    g.add(chip);
+  });
+  return g;
+}
+function stQc() {
+  const g = new THREE.Group();
+  g.add(box(0.18, 1.6, 0.18, C.dark, -0.8, 0.8, -0.2), box(0.18, 1.6, 0.18, C.dark, 0.8, 0.8, -0.2), box(1.78, 0.18, 0.18, C.dark, 0, 1.6, -0.2));
+  const lamp = (color, x) => {
+    const m = mesh(new THREE.SphereGeometry(0.13, 20, 14), mat(color, { glow: false }), x, 1.6, -0.02);
+    m.material.emissive = new THREE.Color(color);
+    m.material.emissiveIntensity = 0.9;
+    return m;
+  };
+  g.add(lamp(C.pass, -0.3), lamp(C.fail, 0.3));
+  const passed = DATA.assets.filter((a) => a.status !== "fail").length;
+  const failed = DATA.assets.length - passed;
+  const crates = (n, color, x0) => {
+    for (let i = 0; i < Math.min(n, 9); i++) {
+      g.add(box(0.22, 0.22, 0.22, color, x0 + (i % 3) * 0.27, 0.12 + Math.floor(i / 3) * 0.25, 0.25));
+    }
+  };
+  crates(passed, C.pass, -0.95);
+  crates(failed, C.fail, 0.35);
+  return g;
+}
+function stDocker() {
+  const g = new THREE.Group();
+  g.add(box(1.7, 0.85, 0.85, C.blue, 0, 0.5, 0));
+  for (let i = 0; i < 13; i++) g.add(box(0.05, 0.75, 0.04, 0x285f9c, -0.75 + i * 0.125, 0.5, 0.44));
+  g.add(box(1.74, 0.07, 0.89, 0x24558c, 0, 0.94, 0), box(1.74, 0.07, 0.89, 0x24558c, 0, 0.07, 0));
+  const tex = textTexture([{ text: "asset-qc", size: 46, weight: 700, color: "#ffffff" }], { w: 256, h: 96, bg: "#2f6fb5", pad: 10 });
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.26), mat(0xffffff, { map: tex }));
+  plate.position.set(0, 1.2, 0);
+  g.add(plate);
+  return g;
+}
+function stWebsite() {
+  const g = new THREE.Group();
+  const globe = mesh(new THREE.IcosahedronGeometry(0.55, 2), mat(C.blue, { wireframe: true }), 0, 1.15, 0);
+  globe.userData.spin = true;
+  g.add(globe, mesh(new THREE.SphereGeometry(0.5, 32, 20), mat(0xd7e7f5), 0, 1.15, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 12), mat(C.dark), 0, 0.35, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.35, 0.4, 0.1, 32), mat(C.dark), 0, 0.05, 0));
+  return g;
+}
+
+// ------------------------------------------------------------------ tokens that ride the belt
+function crateToken() {
+  const g = new THREE.Group();
+  const failed = T && T.report.summary.failed > 0;
+  const color = failed ? 0xd9584f : 0xc9a46a;
+  const s = 0.42;
+  const sides = [[0, -s / 2, 0, -Math.PI / 2, 0], [0, 0, s / 2, 0, 0], [0, 0, -s / 2, 0, Math.PI], [s / 2, 0, 0, 0, Math.PI / 2], [-s / 2, 0, 0, 0, -Math.PI / 2]];
+  for (const [x, y, z, rx, ry] of sides) { // open-topped crate, like open_mesh.gltf
+    const plane = mesh(new THREE.PlaneGeometry(s, s), mat(color, { side: THREE.DoubleSide, glow: false }), x, y, z);
+    plane.rotation.set(rx, ry, 0);
+    g.add(plane);
+  }
+  const rim = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(s, s, s)), new THREE.LineBasicMaterial({ color: 0xffc04a }));
+  g.add(rim);
+  return g;
+}
+function commitToken() {
+  const m = mesh(new THREE.OctahedronGeometry(0.22), mat(0xffb020, { metalness: 0.4, roughness: 0.3, glow: false }));
+  m.material.emissive = new THREE.Color(0xffb020);
+  m.material.emissiveIntensity = 0.35;
+  return m;
+}
+
+const BUILDERS = {
+  pipeline: { stations: [stFiles, stAdapter, stScene, stValidators, stReport, stExit], token: crateToken },
+  automation: { stations: [stEdit, stPush, stStatic, stTests, stQc, stDocker, stWebsite], token: commitToken },
+};
+
+// ------------------------------------------------------------------ worlds
+const worlds = {};
+function buildWorld(key, names) {
+  const spec = BUILDERS[key];
+  const length = (names.length - 1) * SPACING;
+  const world = { group: new THREE.Group(), stations: [], token: spec.token(), tokenX: 0, slatMin: -1.2, slatMax: length + 1.2 };
+  const belt = box(length + 2.6, 0.14, 0.9, C.belt, length / 2, 0.07, 1.25);
+  belt.material.userData.glow = false;
+  world.group.add(belt);
+  for (let i = 0; i < Math.ceil((length + 2.4) / 0.6); i++) {
+    const slat = box(0.05, 0.02, 0.86, 0x4a4f54, -1.2 + i * 0.6, 0.15, 1.25);
+    slat.material.userData.glow = false;
+    slat.userData.slat = true;
+    world.group.add(slat);
+  }
+  names.forEach((name, i) => {
+    const station = { index: i, group: new THREE.Group(), details: [], label: null };
+    const pad = mesh(new THREE.CylinderGeometry(1.25, 1.3, 0.12, 48), mat(0x8c9094, { glow: true }), 0, 0.06, 0);
+    station.group.add(pad);
+    const body = spec.stations[i](station);
+    body.position.y = 0.12;
+    station.group.add(body);
+    station.label = tag(name);
+    station.label.position.set(0, 2.45, 0);
+    station.label.element.addEventListener("click", () => navigate(i));
+    station.group.add(station.label);
+    station.group.position.set(i * SPACING, 0, -0.35);
+    station.group.traverse((o) => { o.userData.station = i; });
+    world.group.add(station.group);
+    world.stations.push(station);
+  });
+  world.token.position.set(0, 0.45, 1.25);
+  world.group.add(world.token);
+  return world;
+}
+
+let current = null;
+let view = null;
+const tween = { t: 1, fromPos: new THREE.Vector3(), toPos: new THREE.Vector3(), fromTarget: new THREE.Vector3(), toTarget: new THREE.Vector3() };
+const OFFSET = new THREE.Vector3(3.3, 3.0, 7.6);
+
+function aim(index, instant) {
+  const target = new THREE.Vector3(index * SPACING, 0.85, 0.2);
+  tween.fromPos.copy(camera.position);
+  tween.fromTarget.copy(controls.target);
+  tween.toTarget.copy(target);
+  tween.toPos.copy(target).add(OFFSET);
+  tween.t = instant || reduced ? 1 : 0;
+  if (tween.t === 1) { camera.position.copy(tween.toPos); controls.target.copy(target); controls.update(); }
+}
+
+function show(detail) {
+  view = detail;
+  if (!detail || !detail.module) { info.module = null; return; }
+  const switching = !current || info.module !== detail.module;
+  if (switching) {
+    if (current) scene.remove(current.group);
+    worlds[detail.module] ??= buildWorld(detail.module, detail.stages);
+    current = worlds[detail.module];
+    scene.add(current.group);
+    current.tokenX = detail.active * SPACING;
+    current.token.position.x = current.tokenX;
+  }
+  current.stations.forEach((st, i) => {
+    st.label.element.classList.toggle("on", i === detail.active);
+    st.details.forEach((d) => { d.visible = i === detail.active; });
+  });
+  current.tokenX = detail.active * SPACING;
+  aim(detail.active, switching);
+  Object.assign(info, { module: detail.module, active: detail.active });
+}
+
+function navigate(index) {
+  if (view && view.module) location.hash = `${view.module}/${view.firstSteps[index]}`;
+}
+
+// ------------------------------------------------------------------ picking
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let downAt = null;
+function stationAt(event) {
+  if (!current) return -1;
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const hit = raycaster.intersectObjects(current.stations.map((s) => s.group), true)[0];
+  return hit ? hit.object.userData.station ?? -1 : -1;
+}
+renderer.domElement.addEventListener("pointerdown", (e) => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5) {
+    const i = stationAt(e);
+    if (i >= 0) navigate(i);
+  }
+  downAt = null;
+});
+renderer.domElement.addEventListener("pointermove", (e) => {
+  if (e.buttons) return;
+  renderer.domElement.style.cursor = stationAt(e) >= 0 ? "pointer" : "grab";
+});
+
+// ------------------------------------------------------------------ loop
+function resize() {
+  const w = host.clientWidth, h = host.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  labelRenderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(host);
+
+const clock = new THREE.Clock();
+const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  const time = clock.elapsedTime;
+  if (current && view && view.module) {
+    if (tween.t < 1) {
+      tween.t = Math.min(1, tween.t + dt / 0.9);
+      const k = ease(tween.t);
+      camera.position.lerpVectors(tween.fromPos, tween.toPos, k);
+      controls.target.lerpVectors(tween.fromTarget, tween.toTarget, k);
+    }
+    const tok = current.token;
+    const gap = current.tokenX - tok.position.x;
+    tok.position.x += reduced ? gap : gap * Math.min(1, dt * 3.2);
+    const moving = Math.abs(gap) > 0.01;
+    tok.position.y = 0.45 + (reduced ? 0 : Math.sin(time * 3) * 0.03);
+    if (!reduced) tok.rotation.y += dt * (moving ? 2.4 : 0.6);
+    current.stations.forEach((st, i) => {
+      const on = i === view.active;
+      const goal = on ? 1.06 : 1;
+      st.group.scale.setScalar(st.group.scale.x + (goal - st.group.scale.x) * Math.min(1, dt * 6));
+      st.group.traverse((o) => {
+        const m = o.material;
+        if (m && m.userData && m.userData.glow) {
+          const want = on ? 0.62 + (reduced ? 0 : Math.sin(time * 2.4) * 0.1) : i < view.active ? 0.14 : 0;
+          m.emissiveIntensity += (want - m.emissiveIntensity) * Math.min(1, dt * 6);
+        }
+        if (!reduced && on && o.userData.spin) o.rotation.y += dt * 1.2;
+        if (!reduced && on && o.userData.turn) o.rotation.y += dt * 0.5;
+        if (!reduced && o.userData.bob) o.position.y = 0.1 + (on ? Math.abs(Math.sin(time * 2.2)) * 0.25 : 0);
+      });
+    });
+    if (!reduced && moving) {
+      current.group.children.forEach((o) => {
+        if (o.userData.slat) {
+          const span = current.slatMax - current.slatMin;
+          o.position.x += dt * 1.5 * Math.sign(gap);
+          if (o.position.x > current.slatMax) o.position.x -= span;
+          if (o.position.x < current.slatMin) o.position.x += span;
+        }
+      });
+    }
+  }
+  controls.update();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+  info.painted = renderer.info.render.triangles;
+});
+
+// The walkthrough renders before this module loads; catch up with its latest view.
+document.addEventListener("qc:view", (e) => show(e.detail));
+host.classList.add("ready");
+resize();
+show(window.__qcLastView);
+info.ready = true;
 </script>
 </body>
 </html>
