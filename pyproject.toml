@@ -38,6 +38,7 @@ include = ["core*", "dcc*", "validators*"]
 
 [tool.setuptools.package-data]
 "*" = ["py.typed"]
+core = ["site_template.html"]
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]

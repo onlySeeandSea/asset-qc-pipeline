@@ -52,6 +52,8 @@ flowchart TB
         Rulesets -->|QCResult records| Pipeline
         Pipeline --> Report
         Pipeline --> Exit
+        Viewer[["3D QC viewer<br/>index.html + three.js"]]
+        Pipeline -->|asset-qc site| Viewer
     end
 
     subgraph QA["Quality gates"]
@@ -69,6 +71,8 @@ flowchart TB
     GHA -->|runs asset-qc on fixtures| Pipeline
     Exit -->|non-zero fails the job| GHA
     Report -->|uploaded as artifact| GHA
+    GHA -->|publishes| Pages[(GitHub Pages)]
+    Viewer -.-> Pages
 ```
 
 ## Components and boundaries
@@ -84,6 +88,7 @@ flowchart TB
 | `loaders.py` | `LoaderRegistry`: extension → adapter function |
 | `pipeline.py` | Run validators, catch validator crashes as ERROR records, exit codes |
 | `cli.py` | `asset-qc` entry point and composition root |
+| `site.py`, `site_template.html` | 3D QC viewer: embeds normalized geometry, QC results and problem edges in one HTML page rendered with three.js |
 | `errors.py` | `UsageError`, `AdapterError`, `UnsupportedFormatError` |
 
 Allowed imports: the standard library, `core.*`, `validators.*`. The CLI additionally
@@ -123,6 +128,16 @@ Every record carries `asset_path`, `rule_id`, `severity`, `message`, and optiona
 `node` and `details`. A run on one asset writes that asset's report; a run on several
 writes `{"assets": [...], "summary": {...}}`. Exit code: `0` no errors, `1` any ERROR
 (or any WARNING with `--fail-on warning`), `2` usage error.
+
+### 3D QC viewer
+
+`asset-qc site` runs the same adapters and validators as `validate`, then writes
+`index.html` with everything embedded as JSON: node transforms, triangulated geometry,
+the boundary / non-manifold / winding edges from `validators.geometry.analyze_mesh`, and
+each asset's report. Because it uses the normalized scene, glTF and OpenUSD assets render
+identically. The browser draws it with three.js (loaded from jsDelivr) and highlights
+the nodes named in the results. `tests/integration/site_smoke.py` checks the page in
+headless Chromium; CI publishes it to GitHub Pages.
 
 ### Test infrastructure (`tests/`)
 

@@ -40,3 +40,7 @@ Thumbs.db
 # One-time installer for protected files, and items queued for manual deletion
 _install/
 _to_delete/
+
+# Generated 3D QC viewer and its smoke-test screenshots
+site/
+site-smoke/

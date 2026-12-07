@@ -67,6 +67,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="lowest severity that makes the run fail (default: error)",
     )
 
+    site = sub.add_parser("site", help="build the 3D QC viewer (static HTML page)")
+    site.add_argument("paths", nargs="+", type=Path, help="asset files or directories")
+    site.add_argument(
+        "--out", type=Path, default=Path("site"), help="output folder (default: site)"
+    )
+    site.add_argument(
+        "--root", type=Path, default=None, help="base for relative report paths (default: cwd)"
+    )
+    site.add_argument(
+        "--mesh-policy",
+        choices=[p.value for p in MeshPolicy],
+        default=MeshPolicy.CLOSED.value,
+    )
+
     sub.add_parser("list-rules", help="list registered validators")
     return parser
 
@@ -119,6 +133,19 @@ def run_validate(args: argparse.Namespace) -> int:
     return exit_code(reports, options.fail_on)
 
 
+def run_site(args: argparse.Namespace) -> int:
+    from core.site import build_site
+
+    config = ValidationConfig(mesh_policy=MeshPolicy(args.mesh_policy))
+    reports = build_site(args.paths, args.out, root=args.root or Path.cwd(), config=config)
+    if not reports:
+        raise UsageError("No supported assets found (.usd, .usda, .usdc, .gltf, .glb).")
+    failed = sum(1 for r in reports if r.failed_checks)
+    print(f"3D QC viewer written to {(args.out / 'index.html').as_posix()}")
+    print(f"{len(reports)} assets: {len(reports) - failed} passed, {failed} failed")
+    return 0  # the viewer is a report; use `asset-qc validate` as the pass/fail gate
+
+
 def run_list_rules() -> int:
     for rule_id in default_registry.rule_ids:
         print(f"{rule_id:<18} {default_registry.get(rule_id).description}")
@@ -135,6 +162,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "validate":
             return run_validate(args)
+        if args.command == "site":
+            return run_site(args)
         return run_list_rules()
     except UsageError as exc:
         print(f"asset-qc: error: {exc}", file=sys.stderr)

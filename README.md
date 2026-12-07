@@ -28,6 +28,10 @@ The design is explained in [`docs/architecture.md`](docs/architecture.md).
   | `PATH_PORTABILITY` | no drive letters, absolute or UNC paths in external references |
 
 - **Reports:** JSON records with `asset_path`, `rule_id`, `severity`, `message`.
+- **3D QC viewer:** a web page that shows every asset in 3D next to its QC results,
+  with failing parts tinted red and holes or non-manifold edges drawn as coloured lines.
+  CI publishes it to GitHub Pages:
+  <https://onlyseeandsea.github.io/asset-qc-pipeline/>
 - **Exit codes:** `0` pass, `1` QC failure, `2` usage error.
 - **No DCC needed for the core:** the core, the validators and glTF loading use only the
   standard library. OpenUSD needs the optional `usd-core` package.
@@ -131,6 +135,23 @@ Report paths are relative to the current folder (change it with `--root`) and al
 `{"assets": [...], "summary": {...}}`. The format is specified in
 [`docs/requirements.md`](docs/requirements.md#4-report-format).
 
+## Viewing assets in 3D
+
+```bash
+asset-qc site tests/fixtures/assets --out site
+```
+
+Open `site/index.html` in a browser (an internet connection is needed once to load
+three.js and the font). Pick an asset on the left; drag to orbit, scroll to zoom, and click
+a result row to frame the node it refers to. Colours:
+
+- red-tinted mesh: a node with an error; amber: a node with a warning
+- red lines: non-manifold edges; amber lines: holes (boundary edges); violet lines:
+  flipped winding
+
+`asset-qc site` always exits 0 because the page is a report. Use `asset-qc validate` as
+the pass/fail gate. Meshes over 300,000 triangles are listed but not drawn.
+
 ## Running headless Blender integration tests
 
 ```bash
@@ -206,7 +227,11 @@ Push this folder as its own repository; the workflow is `.github/workflows/ci.ym
 3. **QC verification:** valid fixtures must exit 0; broken fixtures must exit 1 and every
    one must fail. Reports uploaded as the `qc-reports` artifact.
 4. **Docker:** builds the image and validates the fixtures inside it.
-5. **Blender integration (optional):** run the workflow manually with "Run the headless
+5. **3D QC viewer:** builds the viewer page, opens it in headless Chromium (fails on any
+   JavaScript error or an asset that draws nothing), uploads screenshots as the
+   `viewer-screenshots` artifact, and on `main` publishes it to GitHub Pages. In the
+   repository settings, Pages must use **GitHub Actions** as its source.
+6. **Blender integration (optional):** run the workflow manually with "Run the headless
    Blender integration job" ticked, or set the repository variable
    `RUN_BLENDER_TESTS=true`. Blender is downloaded once and cached.
 
