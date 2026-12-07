@@ -503,7 +503,7 @@ floor.rotation.x = -Math.PI / 2;
 scene.add(floor);
 
 // ------------------------------------------------------------------ helpers
-function mat(color, { glow = true, ...extra } = {}) {
+function mat(color, { glow = false, ...extra } = {}) {
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.08, ...extra });
   m.emissive = LIT.clone();
   m.emissiveIntensity = 0;
@@ -602,12 +602,20 @@ function stValidators(station) {
     cap.material.emissiveIntensity = c.status === "fail" ? 0.8 : 0.25;
     cap.material.emissive = new THREE.Color(color);
     g.add(pillar, cap);
-    const chip = tag(c.id, c.status === "fail" ? "chip bad" : "chip");
-    chip.position.set(x, height + 0.38, z);
-    chip.visible = false;
-    station.details.push(chip);
-    g.add(chip);
+    if (c.status !== "pass") {
+      const chip = tag(c.id, c.status === "fail" ? "chip bad" : "chip");
+      chip.position.set(x, height + 0.4, z);
+      chip.visible = false;
+      station.details.push(chip);
+      g.add(chip);
+    }
   });
+  const passed = checks.filter((c) => c.status === "pass").length;
+  const summary = tag(`${passed} of ${checks.length} rules passed`, "chip");
+  summary.position.set(0, 0.02, 0.75);
+  summary.visible = false;
+  station.details.push(summary);
+  g.add(summary);
   return g;
 }
 function stReport() {
@@ -789,7 +797,7 @@ function buildWorld(key, names) {
   }
   names.forEach((name, i) => {
     const station = { index: i, group: new THREE.Group(), details: [], label: null };
-    const pad = mesh(new THREE.CylinderGeometry(1.25, 1.3, 0.12, 48), mat(0x8c9094), 0, 0.06, 0);
+    const pad = mesh(new THREE.CylinderGeometry(1.25, 1.3, 0.12, 48), mat(0x8c9094, { glow: true }), 0, 0.06, 0);
     station.group.add(pad);
     const body = spec.stations[i](station);
     body.position.y = 0.12;
@@ -811,7 +819,7 @@ function buildWorld(key, names) {
 let current = null;
 let view = null;
 const tween = { t: 1, fromPos: new THREE.Vector3(), toPos: new THREE.Vector3(), fromTarget: new THREE.Vector3(), toTarget: new THREE.Vector3() };
-const OFFSET = new THREE.Vector3(2.9, 2.6, 6.2);
+const OFFSET = new THREE.Vector3(3.3, 3.0, 7.6);
 
 function aim(index, instant) {
   const target = new THREE.Vector3(index * SPACING, 0.85, 0.2);
@@ -909,7 +917,7 @@ renderer.setAnimationLoop(() => {
       st.group.traverse((o) => {
         const m = o.material;
         if (m && m.userData && m.userData.glow) {
-          const want = on ? 0.32 + (reduced ? 0 : Math.sin(time * 2.4) * 0.08) : i < view.active ? 0.06 : 0;
+          const want = on ? 0.62 + (reduced ? 0 : Math.sin(time * 2.4) * 0.1) : i < view.active ? 0.14 : 0;
           m.emissiveIntensity += (want - m.emissiveIntensity) * Math.min(1, dt * 6);
         }
         if (!reduced && on && o.userData.spin) o.rotation.y += dt * 1.2;
