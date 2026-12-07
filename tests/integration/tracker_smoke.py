@@ -44,6 +44,14 @@ def get_json(url: str) -> object:
         return json.loads(response.read())
 
 
+def print_shot(label: str, data: bytes, chunk: int = 20_000) -> None:
+    """Print an image as base64 in short, numbered lines (CI logs drop very long lines)."""
+    text = base64.b64encode(data).decode("ascii")
+    parts = [text[i : i + chunk] for i in range(0, len(text), chunk)]
+    for index, part in enumerate(parts):
+        print(f"[shot] {label} {index + 1}/{len(parts)} {part}", flush=True)
+
+
 class Shots:
     def __init__(self, page: Page, folder: Path | None) -> None:
         self.page, self.folder = page, folder
@@ -54,8 +62,7 @@ class Shots:
         if self.folder:
             self.page.screenshot(path=str(self.folder / f"tracker-{name}.png"), full_page=True)
         if os.environ.get("SMOKE_PRINT_SHOTS") == "1":
-            data = self.page.screenshot(type="jpeg", quality=55)
-            print(f"[shot] tracker-{name} {base64.b64encode(data).decode('ascii')}")
+            print_shot(f"tracker-{name}", self.page.screenshot(type="jpeg", quality=50))
 
 
 def run(page: Page, url: str, shot: Shots) -> None:
@@ -70,7 +77,7 @@ def run(page: Page, url: str, shot: Shots) -> None:
     active = get_json(f"{url}/api/tickets?status=active")
     assert isinstance(active, list) and active, "Run QC created no tickets"
     expect(page.locator("#rows tr")).to_have_count(len(active))
-    print(f"[tracker-smoke] Run QC created {len(active)} tickets")
+    print(f"[tracker-smoke] Run QC created {len(active)} tickets", flush=True)
     shot("after-qc")
 
     # Validation: an empty title is refused before anything is sent
