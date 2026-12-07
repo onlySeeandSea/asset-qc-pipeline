@@ -88,7 +88,7 @@ flowchart TB
 | `loaders.py` | `LoaderRegistry`: extension → adapter function |
 | `pipeline.py` | Run validators, catch validator crashes as ERROR records, exit codes |
 | `cli.py` | `asset-qc` entry point and composition root |
-| `site.py`, `site_template.html` | 3D QC viewer: embeds normalized geometry, QC results and problem edges in one HTML page rendered with three.js |
+| `site.py` | Builds the website: `index.html` walkthrough (`explainer_template.html`) and `viewer.html` 3D viewer (`viewer_template.html`) |
 | `errors.py` | `UsageError`, `AdapterError`, `UnsupportedFormatError` |
 
 Allowed imports: the standard library, `core.*`, `validators.*`. The CLI additionally
@@ -129,10 +129,14 @@ Every record carries `asset_path`, `rule_id`, `severity`, `message`, and optiona
 writes `{"assets": [...], "summary": {...}}`. Exit code: `0` no errors, `1` any ERROR
 (or any WARNING with `--fail-on warning`), `2` usage error.
 
-### 3D QC viewer
+### Website (walkthrough + 3D viewer)
+
+`index.html` explains the system in two step-by-step modules. **Pipeline** traces one
+real asset from this run through discovery, adapter, scene, validators, report and exit
+code. **Automation** walks through the CI jobs. Each step is linkable (`#pipeline/3`).
 
 `asset-qc site` runs the same adapters and validators as `validate`, then writes
-`index.html` with everything embedded as JSON: node transforms, triangulated geometry,
+`viewer.html` with everything embedded as JSON: node transforms, triangulated geometry,
 the boundary / non-manifold / winding edges from `validators.geometry.analyze_mesh`, and
 each asset's report. Because it uses the normalized scene, glTF and OpenUSD assets render
 identically. The browser draws it with three.js (loaded from jsDelivr) and highlights

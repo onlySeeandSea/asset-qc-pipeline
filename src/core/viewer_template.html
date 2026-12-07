@@ -46,6 +46,7 @@
   .tally .fail b { color: var(--fail); } .tally .pass b { color: var(--pass); }
   .tally .warn b { color: var(--warn); }
   header .meta { margin-left: auto; color: var(--ink-soft); font-size: 0.85rem; }
+  header .home { font-weight: 600; color: var(--focus); }
 
   main { display: grid; grid-template-columns: 17.5rem 1fr; min-height: 0; }
   nav { border-right: 1px solid var(--panel-line); overflow: auto; padding: 0.75rem 0; }
@@ -117,6 +118,7 @@
   <h1>Asset QC viewer</h1>
   <ul class="tally" id="tally"></ul>
   <p class="meta" id="meta"></p>
+  <a class="home" href="index.html">How it works</a>
 </header>
 <main>
   <nav aria-label="Assets" id="assets"></nav>

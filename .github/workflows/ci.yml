@@ -196,9 +196,9 @@ jobs:
           path: reports/blender-smoke.json
           if-no-files-found: warn
 
-  # 3D QC viewer: build the page, check it in a real headless browser, publish it
+  # Website: walkthrough (index.html) + 3D viewer (viewer.html), browser-checked, published
   viewer:
-    name: 3D QC viewer (build + browser check)
+    name: Website (walkthrough + 3D viewer, browser check)
     needs: unit-tests
     runs-on: ubuntu-latest
     steps:
@@ -212,15 +212,15 @@ jobs:
         run: |
           python -m pip install -e ".[usd]" "playwright>=1.45"
           python -m playwright install --with-deps chromium
-      - name: Build the viewer from every fixture
+      - name: Build the site from every fixture
         run: asset-qc site tests/fixtures/assets --out site
-      - name: Check the viewer in headless Chromium (fails on any JS error or empty render)
-        run: python tests/integration/site_smoke.py site/index.html --screenshots site-smoke
+      - name: Check both pages in headless Chromium (fails on any JS error or empty render)
+        run: python tests/integration/site_smoke.py site --screenshots site-smoke
       - name: Upload viewer screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: viewer-screenshots
+          name: site-screenshots
           path: site-smoke/
           if-no-files-found: warn
       - name: Package the site for GitHub Pages
@@ -229,7 +229,7 @@ jobs:
           path: site
 
   deploy-pages:
-    name: Publish viewer to GitHub Pages
+    name: Publish website to GitHub Pages
     needs: viewer
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

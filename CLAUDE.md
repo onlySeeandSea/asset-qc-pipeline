@@ -12,7 +12,7 @@ any validator, threshold, report field or exit code.
 ## Layout
 
 - `src/core/` – scene model, config, path resolution, loader registry, pipeline, CLI
-  (`asset-qc`), `site.py` + `site_template.html` (3D QC viewer). Standard library only;
+  (`asset-qc`), `site.py` + `explainer_template.html` / `viewer_template.html` (website). Standard library only;
   the page loads three.js from a CDN in the browser.
 - `src/validators/` – `BaseValidator`, registry, report types and one module per rule.
   Standard library only. Operates on `core.scene.Scene`, never on DCC objects.
@@ -32,7 +32,7 @@ ruff check .                     # lint
 ruff format --check .            # formatting
 mypy src                         # type checking
 asset-qc validate tests/fixtures/assets/valid --output reports/qc.json
-asset-qc site tests/fixtures/assets --out site   # 3D QC viewer (site/index.html)
+asset-qc site tests/fixtures/assets --out site   # website: index.html walkthrough, viewer.html 3D
 python tests/fixtures/generate_fixtures.py   # regenerate committed fixtures
 ```
 

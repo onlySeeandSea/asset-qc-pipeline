@@ -28,10 +28,11 @@ The design is explained in [`docs/architecture.md`](docs/architecture.md).
   | `PATH_PORTABILITY` | no drive letters, absolute or UNC paths in external references |
 
 - **Reports:** JSON records with `asset_path`, `rule_id`, `severity`, `message`.
-- **3D QC viewer:** a web page that shows every asset in 3D next to its QC results,
-  with failing parts tinted red and holes or non-manifold edges drawn as coloured lines.
-  CI publishes it to GitHub Pages:
-  <https://onlyseeandsea.github.io/asset-qc-pipeline/>
+- **Website:** <https://onlyseeandsea.github.io/asset-qc-pipeline/>, published by CI.
+  - *How it works:* two step-by-step modules. **Pipeline** follows a real asset from
+    file to exit code; **Automation** walks through what CI does on every push.
+  - *3D viewer* (`viewer.html`): every asset in 3D next to its QC results, failing parts
+    tinted red, holes and non-manifold edges drawn as coloured lines.
 - **Exit codes:** `0` pass, `1` QC failure, `2` usage error.
 - **No DCC needed for the core:** the core, the validators and glTF loading use only the
   standard library. OpenUSD needs the optional `usd-core` package.
@@ -135,13 +136,18 @@ Report paths are relative to the current folder (change it with `--root`) and al
 `{"assets": [...], "summary": {...}}`. The format is specified in
 [`docs/requirements.md`](docs/requirements.md#4-report-format).
 
-## Viewing assets in 3D
+## The website: how it works + 3D viewer
 
 ```bash
 asset-qc site tests/fixtures/assets --out site
 ```
 
-Open `site/index.html` in a browser (an internet connection is needed once to load
+Open `site/index.html` for the walkthrough: choose **Pipeline** or **Automation**, then
+move through the steps with Next/Back, the step list, the flow diagram or the arrow keys.
+Each step has its own link (`#pipeline/3`). The Pipeline steps show real results for one
+of the assets you passed in.
+
+Open `site/viewer.html` for the 3D viewer (an internet connection is needed once to load
 three.js and the font). Pick an asset on the left; drag to orbit, scroll to zoom, and click
 a result row to frame the node it refers to. Colours:
 
@@ -227,9 +233,9 @@ Push this folder as its own repository; the workflow is `.github/workflows/ci.ym
 3. **QC verification:** valid fixtures must exit 0; broken fixtures must exit 1 and every
    one must fail. Reports uploaded as the `qc-reports` artifact.
 4. **Docker:** builds the image and validates the fixtures inside it.
-5. **3D QC viewer:** builds the viewer page, opens it in headless Chromium (fails on any
-   JavaScript error or an asset that draws nothing), uploads screenshots as the
-   `viewer-screenshots` artifact, and on `main` publishes it to GitHub Pages. In the
+5. **Website:** builds the walkthrough and the 3D viewer, opens both in headless Chromium
+   (steps through every module step, clicks every asset; fails on any JavaScript error or
+   an asset that draws nothing), uploads screenshots as the `site-screenshots` artifact, and on `main` publishes it to GitHub Pages. In the
    repository settings, Pages must use **GitHub Actions** as its source.
 6. **Blender integration (optional):** run the workflow manually with "Run the headless
    Blender integration job" ticked, or set the repository variable

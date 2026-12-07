@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the asset QC pipeline works</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --card: #7a7e82; --card-deep: #63676b;
+    --panel: #e9ebed; --panel-2: #f5f6f7; --line: #cfd3d7;
+    --ink: #1f2328; --ink-soft: #565d65;
+    --fail: #c8322a; --warn: #b07a12; --pass: #2f7d57; --focus: #1b5fd1;
+    --lit: #ffd36b;
+    --font: "Barlow", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+  body { margin: 0; font-family: var(--font); color: var(--ink); background: var(--panel); font-size: 16px; line-height: 1.5; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  a { color: var(--focus); }
+  button { font: inherit; }
+
+  .top { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 0.9rem 1.5rem; border-bottom: 1px solid var(--line); background: var(--panel-2); }
+  .top .brand { font-weight: 700; font-size: 1.05rem; color: var(--ink); text-decoration: none; }
+  .top nav { display: flex; gap: 0.25rem; }
+  .tab { border: 0; background: none; padding: 0.4rem 0.9rem; border-radius: 4px; cursor: pointer; font-weight: 600; color: var(--ink-soft); }
+  .tab:hover { background: var(--panel); }
+  .tab[aria-current="page"] { background: var(--ink); color: #fff; }
+  .top .right { margin-left: auto; display: flex; gap: 1.25rem; font-weight: 600; }
+
+  /* ---------- landing */
+  .landing { max-width: 68rem; margin: 0 auto; padding: 3.5rem 1.5rem 4rem; }
+  .landing h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 1.05; margin: 0 0 1rem; letter-spacing: -0.02em; max-width: 18ch; }
+  .landing .lede { font-size: 1.15rem; color: var(--ink-soft); max-width: 60ch; margin: 0 0 2.5rem; }
+  .modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: 1.25rem; }
+  .module {
+    text-align: left; border: 0; cursor: pointer; color: #fff; border-radius: 6px; padding: 1.6rem 1.6rem 1.4rem;
+    background: radial-gradient(circle at 30% 20%, var(--card), var(--card-deep)); display: grid; gap: 0.6rem;
+  }
+  .module:hover .go, .module:focus-visible .go { text-decoration: underline; }
+  .module h2 { margin: 0; font-size: 1.8rem; letter-spacing: -0.01em; }
+  .module p { margin: 0; opacity: 0.95; max-width: 40ch; }
+  .module .mini { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.4rem 0 0.2rem; padding: 0; list-style: none; }
+  .module .mini li { background: rgba(255, 255, 255, 0.16); padding: 0.15rem 0.55rem; border-radius: 3px; font-size: 0.85rem; font-weight: 500; }
+  .module .go { font-weight: 700; }
+  .facts { margin-top: 2.5rem; color: var(--ink-soft); }
+  .facts strong { color: var(--ink); }
+
+  /* ---------- module view */
+  .view { max-width: 76rem; margin: 0 auto; padding: 1.75rem 1.5rem 3rem; }
+  .view > h1 { margin: 0 0 0.25rem; font-size: 2rem; letter-spacing: -0.01em; }
+  .view > .lede { margin: 0 0 1.5rem; color: var(--ink-soft); max-width: 70ch; }
+
+  .flow { display: flex; align-items: stretch; gap: 0; overflow-x: auto; padding: 1.2rem; border-radius: 6px;
+    background: radial-gradient(circle at 50% 30%, var(--card), var(--card-deep)); margin-bottom: 1.5rem; }
+  .stage { flex: 1 0 7.5rem; display: flex; align-items: center; }
+  .stage button {
+    flex: 1; min-height: 4.2rem; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(255, 255, 255, 0.08);
+    color: #fff; border-radius: 5px; padding: 0.5rem 0.6rem; cursor: pointer; font-weight: 600; line-height: 1.2;
+    transition: background 160ms, border-color 160ms, color 160ms;
+  }
+  .stage button small { display: block; font-weight: 400; opacity: 0.85; font-size: 0.78rem; margin-top: 0.15rem; }
+  .stage.done button { border-color: rgba(255, 255, 255, 0.7); background: rgba(255, 255, 255, 0.18); }
+  .stage.active button { background: var(--lit); border-color: var(--lit); color: var(--ink); }
+  .stage + .stage::before { content: ""; flex: 0 0 1.4rem; height: 2px; background: rgba(255, 255, 255, 0.55); }
+
+  .stepper { display: grid; grid-template-columns: 17rem 1fr; gap: 1.5rem; align-items: start; }
+  .stepper > * { min-width: 0; }
+  .detail .body { overflow-x: auto; }
+  .steps { list-style: none; margin: 0; padding: 0; counter-reset: step; border-left: 2px solid var(--line); }
+  .steps li { counter-increment: step; }
+  .steps button {
+    width: 100%; text-align: left; border: 0; background: none; cursor: pointer; padding: 0.55rem 0.75rem 0.55rem 1rem;
+    color: var(--ink-soft); font-weight: 500; position: relative; display: grid; grid-template-columns: 1.6rem 1fr; gap: 0.25rem;
+  }
+  .steps button::before { content: counter(step); font-weight: 700; }
+  .steps button:hover { color: var(--ink); background: var(--panel-2); }
+  .steps button[aria-current="step"] { color: var(--ink); font-weight: 700; background: var(--panel-2); }
+  .steps button[aria-current="step"]::after { content: ""; position: absolute; left: -2px; top: 0; bottom: 0; width: 4px; background: var(--ink); }
+
+  .detail { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 1.5rem 1.75rem; min-height: 24rem; display: flex; flex-direction: column; }
+  .detail .count { color: var(--ink-soft); font-weight: 600; margin: 0 0 0.25rem; }
+  .detail h2 { margin: 0 0 0.75rem; font-size: 1.6rem; letter-spacing: -0.01em; }
+  .detail .body { max-width: 72ch; }
+  .detail .body p { margin: 0 0 0.9rem; }
+  .detail code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.88em; background: var(--panel); padding: 0.05rem 0.3rem; border-radius: 3px; }
+  .where { color: var(--ink-soft); font-size: 0.92rem; }
+  .live { margin: 0.5rem 0 1rem; border: 1px solid var(--line); border-radius: 5px; background: #fff; overflow: hidden; }
+  .live h3 { margin: 0; padding: 0.55rem 0.9rem; font-size: 0.95rem; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .live .inner { padding: 0.75rem 0.9rem; overflow-x: auto; }
+  .detail table { border-collapse: collapse; width: 100%; font-size: 0.93rem; margin: 0 0 1rem; }
+  .live table { margin: 0; }
+  .detail th { text-align: left; color: var(--ink-soft); font-weight: 600; padding: 0.2rem 0.8rem 0.35rem 0; border-bottom: 1px solid var(--line); }
+  .detail td { padding: 0.35rem 0.8rem 0.35rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .live pre { margin: 0; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.82rem; line-height: 1.45; white-space: pre; max-height: 20rem; overflow: auto; }
+  .ok { color: var(--pass); font-weight: 700; } .bad { color: var(--fail); font-weight: 700; } .meh { color: var(--warn); font-weight: 700; }
+  .exit { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+  .exit div { flex: 1 1 10rem; border: 2px solid var(--line); border-radius: 5px; padding: 0.7rem 0.9rem; background: #fff; }
+  .exit div b { font-size: 2rem; display: block; line-height: 1; }
+  .exit div.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+  .nav { margin-top: auto; padding-top: 1.25rem; display: flex; gap: 0.75rem; align-items: center; }
+  .nav button { border: 0; border-radius: 4px; padding: 0.55rem 1.1rem; cursor: pointer; font-weight: 700; }
+  .nav .back { background: var(--panel); color: var(--ink); }
+  .nav .next { background: var(--ink); color: #fff; margin-left: auto; }
+  .nav button[disabled] { opacity: 0.4; cursor: default; }
+  .hint { color: var(--ink-soft); font-size: 0.85rem; }
+
+  @media (max-width: 820px) {
+    .stepper { grid-template-columns: 1fr; }
+    .steps { display: flex; overflow-x: auto; border-left: 0; border-bottom: 2px solid var(--line); }
+    .steps button { white-space: nowrap; }
+    .steps button[aria-current="step"]::after { left: 0; right: 0; top: auto; bottom: -2px; width: auto; height: 4px; }
+    .top .right { margin-left: 0; width: 100%; }
+    .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#">Asset QC pipeline</a>
+  <nav aria-label="Modules">
+    <button class="tab" type="button" data-module="pipeline">Pipeline</button>
+    <button class="tab" type="button" data-module="automation">Automation</button>
+  </nav>
+  <div class="right"><a href="viewer.html">3D viewer</a><a id="repo-link" hidden>Source code</a></div>
+</header>
+<main id="app"></main>
+
+<script id="qc-data" type="application/json">/*__QC_DATA__*/null</script>
+<script>
+"use strict";
+const DATA = JSON.parse(document.getElementById("qc-data").textContent);
+const T = DATA.trace;
+const app = document.getElementById("app");
+window.__qcExplainer = { ready: false, module: null, step: 0, steps: {} };
+
+// ------------------------------------------------------------ tiny DOM helpers
+function h(tag, attrs, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) node.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) node.append(kid instanceof Node ? kid : String(kid));
+  return node;
+}
+const p = (...kids) => h("p", {}, ...kids);
+const code = (text) => h("code", {}, text);
+const live = (title, ...kids) => h("section", { class: "live" }, h("h3", {}, title), h("div", { class: "inner" }, ...kids));
+const table = (heads, rows) => h("table", {},
+  h("thead", {}, h("tr", {}, heads.map((x) => h("th", { scope: "col" }, x)))),
+  h("tbody", {}, rows.map((r) => h("tr", {}, r.map((c) => h("td", {}, c))))));
+const statusCell = (s) => h("span", { class: s === "pass" ? "ok" : s === "warn" ? "meh" : "bad" }, s === "pass" ? "Pass" : s === "warn" ? "Warning" : "Fail");
+const fileName = (path) => path.split("/").pop();
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const failed = DATA.assets.filter((a) => a.status === "fail").length;
+const exampleName = T ? fileName(T.path) : "an asset";
+
+if (DATA.build.repoUrl) {
+  const link = document.getElementById("repo-link");
+  link.href = DATA.build.repoUrl; link.hidden = false;
+}
+
+// ------------------------------------------------------------ module content
+const MODULES = {
+  pipeline: {
+    title: "Pipeline",
+    lede: `What happens to a 3D file when you run asset-qc validate. Every step below uses the real result for ${exampleName} from this build.`,
+    blurb: "Follow one 3D file from disk to a pass or fail: how it is opened, checked against the rules and reported.",
+    stages: [["files", "Asset files", ".gltf .glb .usd"], ["adapter", "Adapter", "opens the file"], ["scene", "Scene", "one common model"],
+      ["validators", "Validators", `${DATA.rules.length} rules`], ["report", "Report", "JSON"], ["exit", "Exit code", "0 / 1 / 2"]],
+    steps: [
+      {
+        stage: "files", title: "Find the asset files",
+        body: () => [
+          p("You point the command at files or folders. Folders are searched for every supported format: ", code(".gltf"), ", ", code(".glb"), ", ", code(".usd"), ", ", code(".usda"), " and ", code(".usdc"), "."),
+          h("pre", { class: "where" }, "asset-qc validate tests/fixtures/assets --output reports/qc.json"),
+          live(`This build found ${plural(DATA.assets.length, "asset")}`, table(["File", "Result"],
+            DATA.assets.map((a) => [a.path, statusCell(a.status)]))),
+          p(h("span", { class: "where" }, "Code: core/paths.py, discover_assets()")),
+        ],
+      },
+      {
+        stage: "adapter", title: "Open the file with the right adapter",
+        body: () => [
+          p("Each format has its own adapter. The file extension decides which one opens the file. Adapters are the only code that knows about file formats or Blender; nothing after this step does."),
+          table(["Format", "Adapter", "Needs"], [
+            ["glTF (.gltf, .glb)", "dcc/gltf_adapter.py", "Python only"],
+            ["OpenUSD (.usd, .usda, .usdc)", "dcc/usd_adapter.py", "usd-core (free)"],
+            ["Live Blender scene", "dcc/blender_adapter.py", "Blender (free), headless"],
+          ]),
+          T && live(`${exampleName} was opened by`, p(h("strong", {}, T.loader))),
+          p("If a file can't be opened (corrupt, unsupported), it gets one ", code("ASSET_LOAD"), " error and the run continues with the next file."),
+        ],
+      },
+      {
+        stage: "scene", title: "Turn it into one common scene",
+        body: () => {
+          const s = T && T.scene;
+          return [
+            p("The adapter converts the file into the same simple model every time: a list of nodes (name, kind, rotation, scale, mesh) plus the up axis and the unit size. That's why every rule works the same for glTF, USD and Blender."),
+            s ? live(`${exampleName} as a scene`,
+              p(`Format ${s.format.toUpperCase()}, ${s.upAxis ? s.upAxis + "-up" : "up axis not stated"}, ${s.metersPerUnit ? "1 unit = " + s.metersPerUnit + " m" : "units not stated"}, ${s.triangles.toLocaleString()} triangles.`),
+              table(["Node", "Kind", "Rotation", "Scale", "Triangles"], s.nodes.map((n) => [
+                n.path, n.kind, `${n.rotation}°`, `(${n.scale.join(", ")})`, n.triangles ?? "",
+              ]))) : p("The example asset could not be opened, so it has no scene."),
+            p(h("span", { class: "where" }, "Code: core/scene.py (Scene, SceneNode, Mesh)")),
+          ];
+        },
+      },
+      {
+        stage: "validators", title: "Check it against every rule",
+        body: () => [
+          p(`Each rule is a small, separate check that reads the scene and lists what's wrong. The rules come from docs/requirements.md. Holes count as errors because the mesh policy is "${DATA.meshPolicy}", and the triangle budget is ${DATA.triangleBudget.toLocaleString()}.`),
+          T && live(`${exampleName}: ${T.checks.filter((c) => c.status === "fail").length} of ${T.checks.length} rules failed`,
+            table(["Rule", "Checks", "Result", "Found"], T.checks.map((c) => {
+              const rule = DATA.rules.find((r) => r.id === c.id);
+              return [h("strong", {}, c.id), rule ? rule.description : "", statusCell(c.status), c.messages.join(" ") || "Nothing wrong"];
+            }))),
+          p(h("span", { class: "where" }, "Code: validators/ (one file per rule, registered in validators/registry.py)")),
+        ],
+      },
+      {
+        stage: "report", title: "Write the JSON report",
+        body: () => [
+          p("Every problem becomes one record with the same four required fields, ", code("asset_path"), ", ", code("rule_id"), ", ", code("severity"), " and ", code("message"), ", so other tools, CI and this website can read it."),
+          T && live(`The real report for ${exampleName}`, h("pre", {}, JSON.stringify(T.report, null, 2))),
+          p("The full report for this build is ", h("a", { href: "qc-report.json" }, "qc-report.json"), "."),
+        ],
+      },
+      {
+        stage: "exit", title: "Decide pass or fail with an exit code",
+        body: () => [
+          p("The command ends with a number that CI and scripts understand. Any error-level problem means 1, which makes a CI job fail."),
+          h("div", { class: "exit" },
+            h("div", { class: T && T.exit === 0 ? "on" : "" }, h("b", {}, "0"), "Passed: no errors"),
+            h("div", { class: T && T.exit === 1 ? "on" : "" }, h("b", {}, "1"), "Failed: at least one error"),
+            h("div", {}, h("b", {}, "2"), "Usage error: bad arguments or no files")),
+          T && p(`${exampleName} ends with exit code ${T.exit}. Across all ${plural(DATA.assets.length, "asset")} in this build, ${failed} failed, so the whole run ends with exit code ${DATA.exitAll}.`),
+          p("Next: the ", h("a", { href: "#automation/1" }, "Automation module"), " shows how this runs on every push, or open the ", h("a", { href: "viewer.html" }, "3D viewer"), " to see the problems on the models."),
+        ],
+      },
+    ],
+  },
+
+  automation: {
+    title: "Automation",
+    lede: "What happens on GitHub every time code is pushed. Each job must pass before the next one runs, and a single failed rule turns the build red.",
+    blurb: "See what runs on every push: checks, tests, QC on sample assets, Docker, and publishing this site.",
+    stages: [["edit", "Edit", "Claude Code"], ["push", "Push", "git"], ["static", "Static checks", "Ruff, mypy"], ["tests", "Unit tests", "pytest"],
+      ["qc", "QC verification", "asset-qc"], ["docker", "Docker", "container"], ["site", "Website", "viewer + Pages"]],
+    steps: [
+      {
+        stage: "edit", title: "Change the code (with Claude Code)",
+        body: () => [
+          p("When Claude Code edits a Python file in this project, a hook runs ", code("ruff check --fix"), " on that one file straight away, so style problems are fixed before anything is committed."),
+          table(["Project file", "What it gives Claude Code"], [
+            ["CLAUDE.md", "Project overview, commands and the 15 engineering rules"],
+            [".claude/rules/", "Extra rules for adapters and for CI files"],
+            [".claude/skills/", "Step-by-step guides: add a validator, debug a CI failure"],
+            [".claude/settings.json", "The Ruff hook after every edit"],
+          ]),
+        ],
+      },
+      {
+        stage: "push", title: "Push to GitHub",
+        body: () => [
+          p("A push to main, or a pull request, starts the workflow in .github/workflows/ci.yml. You can also start it by hand from the Actions tab, with an option to include the Blender test."),
+          h("pre", { class: "where" }, 'git add .\ngit commit -m "Describe the change"\ngit push'),
+          DATA.build.runUrl && live("This website was built by", p(h("a", { href: DATA.build.runUrl }, "this workflow run"), DATA.build.commit ? ` from commit ${DATA.build.commit}` : "", ".")),
+        ],
+      },
+      {
+        stage: "static", title: "Static checks",
+        body: () => [
+          p("Before running anything, the code is checked as text."),
+          table(["Tool", "Checks", "Fails when"], [
+            ["ruff check", "Lint: bugs and bad patterns", "any problem is found"],
+            ["ruff format --check", "Consistent formatting", "a file isn't formatted"],
+            ["mypy src", "Types, in strict mode", "any type error"],
+          ]),
+        ],
+      },
+      {
+        stage: "tests", title: "Unit tests on Python 3.11 and 3.12",
+        body: () => [
+          p("pytest runs about 190 fast tests on both Python versions. No 3D software is needed."),
+          table(["Group", "Proves"], [
+            ["Validator tests", "Every rule catches what it should, and passes clean assets"],
+            ["Architecture test", "The core and the rules never import Blender, Maya or Houdini code"],
+            ["CLI tests", "Exit codes are really 0, 1 and 2"],
+            ["Adapter tests", "glTF and USD files are read correctly"],
+            ["Fixture tests", "Sample assets stay under 1 MB and match their generator"],
+          ]),
+        ],
+      },
+      {
+        stage: "qc", title: "QC verification on sample assets",
+        body: () => [
+          p("The real command runs on the sample assets twice. This proves the rules still work end to end."),
+          table(["Run", "Expected", "This build"], [
+            ["Clean samples", "exit code 0", h("span", { class: "ok" }, `${DATA.assets.filter((a) => a.status !== "fail").length} passed`)],
+            ["Broken samples", "exit code 1, and every one must fail", h("span", { class: "bad" }, `${failed} failed as designed`)],
+          ]),
+          p("If a rule stops catching its broken sample, this job fails. The reports are kept as the qc-reports artifact."),
+        ],
+      },
+      {
+        stage: "docker", title: "Build and test the Docker image",
+        body: () => [
+          p("The pipeline is packaged as a small container (Python 3.11, non-root user, no GUI). CI builds it and runs QC inside it, so it works the same on any machine."),
+          h("pre", { class: "where" }, 'docker build -t asset-qc .\ndocker run --rm -v "$PWD/assets:/work/assets:ro" asset-qc validate assets'),
+        ],
+      },
+      {
+        stage: "site", title: "Build, check and publish this website",
+        body: () => [
+          p("asset-qc site builds this walkthrough and the 3D viewer from the same QC run. A headless Chrome opens the pages and fails the build on any JavaScript error or any model that draws nothing. Then the site is published to GitHub Pages."),
+          live("This build", p(`${plural(DATA.assets.length, "asset")} checked on ${DATA.generated}.`), p(h("a", { href: "viewer.html" }, "Open the 3D viewer"))),
+          p("Optional: the Blender job downloads free Blender, builds a scene headless and checks it with the same rules. Start it from Actions, Run workflow."),
+        ],
+      },
+    ],
+  },
+};
+for (const [key, mod] of Object.entries(MODULES)) window.__qcExplainer.steps[key] = mod.steps.length;
+
+// ------------------------------------------------------------ views
+function landing() {
+  setTabs(null);
+  document.title = "How the asset QC pipeline works";
+  const card = (key) => {
+    const mod = MODULES[key];
+    return h("button", { class: "module", type: "button", onclick: () => go(key, 1) },
+      h("h2", {}, mod.title),
+      h("p", {}, mod.blurb),
+      h("ul", { class: "mini", "aria-label": "Stages" }, mod.stages.map((s) => h("li", {}, s[1]))),
+      h("span", { class: "go" }, `Walk through ${mod.steps.length} steps`));
+  };
+  app.replaceChildren(h("section", { class: "landing" },
+    h("h1", {}, "How the asset QC pipeline works"),
+    h("p", { class: "lede" }, "This tool checks 3D props before they reach a project: names, frozen transforms, Y-up, meters, watertight meshes, the triangle budget and portable paths. Pick a module to see how it works, one step at a time."),
+    h("div", { class: "modules" }, card("pipeline"), card("automation")),
+    h("p", { class: "facts" }, h("strong", {}, plural(DATA.assets.length, "sample asset")), ` checked in the latest build: ${DATA.assets.length - failed} passed, ${failed} failed. `,
+      h("a", { href: "viewer.html" }, "See them in 3D"), ".")));
+  window.__qcExplainer.module = null;
+}
+
+function moduleView(key, stepNumber) {
+  const mod = MODULES[key];
+  const index = Math.min(Math.max(stepNumber, 1), mod.steps.length) - 1;
+  const step = mod.steps[index];
+  const activeStage = mod.stages.findIndex((s) => s[0] === step.stage);
+  setTabs(key);
+  document.title = `${mod.title}: ${step.title}`;
+
+  const flow = h("div", { class: "flow", role: "list", "aria-label": `${mod.title} stages` },
+    mod.stages.map((s, i) => {
+      const first = mod.steps.findIndex((st) => st.stage === s[0]);
+      return h("div", { class: `stage${i === activeStage ? " active" : i < activeStage ? " done" : ""}`, role: "listitem" },
+        h("button", { type: "button", "aria-current": i === activeStage ? "step" : false, onclick: () => go(key, first + 1) },
+          s[1], h("small", {}, s[2])));
+    }));
+
+  const steps = h("ol", { class: "steps" }, mod.steps.map((st, i) =>
+    h("li", {}, h("button", { type: "button", "aria-current": i === index ? "step" : false, onclick: () => go(key, i + 1) }, h("span", {}, st.title)))));
+
+  const detail = h("article", { class: "detail", "aria-live": "polite" },
+    h("p", { class: "count" }, `Step ${index + 1} of ${mod.steps.length}`),
+    h("h2", { tabindex: "-1", id: "step-title" }, step.title),
+    h("div", { class: "body" }, step.body()),
+    h("div", { class: "nav" },
+      h("button", { class: "back", type: "button", disabled: index === 0, onclick: () => go(key, index) }, "Back"),
+      h("span", { class: "hint" }, "Use the left and right arrow keys to move between steps"),
+      index < mod.steps.length - 1
+        ? h("button", { class: "next", type: "button", onclick: () => go(key, index + 2) }, `Next: ${mod.steps[index + 1].title}`)
+        : h("button", { class: "next", type: "button", onclick: () => go(key === "pipeline" ? "automation" : "pipeline", 1) },
+            key === "pipeline" ? "Continue to Automation" : "Back to Pipeline")));
+
+  app.replaceChildren(h("section", { class: "view" },
+    h("h1", {}, mod.title), h("p", { class: "lede" }, mod.lede), flow,
+    h("div", { class: "stepper" }, steps, detail)));
+  const lit = flow.querySelector(".stage.active");
+  if (lit) flow.scrollLeft = lit.offsetLeft - (flow.clientWidth - lit.clientWidth) / 2;
+  const current = steps.querySelector('[aria-current="step"]');
+  if (current && steps.scrollWidth > steps.clientWidth) steps.scrollLeft = current.offsetLeft - 16;
+  Object.assign(window.__qcExplainer, { module: key, step: index + 1 });
+}
+
+function setTabs(key) {
+  document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-current", t.dataset.module === key ? "page" : "false"));
+}
+
+// ------------------------------------------------------------ routing (#pipeline/3)
+function go(key, step) { location.hash = `${key}/${step}`; }
+function route() {
+  const [key, step] = location.hash.replace(/^#/, "").split("/");
+  if (MODULES[key]) {
+    const changedModule = window.__qcExplainer.module !== key;
+    moduleView(key, parseInt(step, 10) || 1);
+    const title = document.getElementById("step-title");
+    if (title && !changedModule) title.focus({ preventScroll: true });
+    if (changedModule) window.scrollTo(0, 0);
+  } else landing();
+}
+document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => go(t.dataset.module, 1)));
+document.addEventListener("keydown", (e) => {
+  const { module, step } = window.__qcExplainer;
+  if (!module || e.target.closest("input, textarea")) return;
+  if (e.key === "ArrowRight" && step < MODULES[module].steps.length) go(module, step + 1);
+  if (e.key === "ArrowLeft" && step > 1) go(module, step - 1);
+});
+window.addEventListener("hashchange", route);
+route();
+window.__qcExplainer.ready = true;
+</script>
+</body>
+</html>

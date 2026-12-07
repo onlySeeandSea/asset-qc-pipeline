@@ -67,7 +67,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="lowest severity that makes the run fail (default: error)",
     )
 
-    site = sub.add_parser("site", help="build the 3D QC viewer (static HTML page)")
+    site = sub.add_parser("site", help="build the walkthrough site and 3D QC viewer")
     site.add_argument("paths", nargs="+", type=Path, help="asset files or directories")
     site.add_argument(
         "--out", type=Path, default=Path("site"), help="output folder (default: site)"
@@ -141,7 +141,7 @@ def run_site(args: argparse.Namespace) -> int:
     if not reports:
         raise UsageError("No supported assets found (.usd, .usda, .usdc, .gltf, .glb).")
     failed = sum(1 for r in reports if r.failed_checks)
-    print(f"3D QC viewer written to {(args.out / 'index.html').as_posix()}")
+    print(f"Site written to {args.out.as_posix()}/: index.html (how it works), viewer.html (3D)")
     print(f"{len(reports)} assets: {len(reports) - failed} passed, {failed} failed")
     return 0  # the viewer is a report; use `asset-qc validate` as the pass/fail gate
 
