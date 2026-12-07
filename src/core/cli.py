@@ -81,6 +81,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=MeshPolicy.CLOSED.value,
     )
 
+    serve = sub.add_parser("serve", help="run the QC review tickets web app (CRUD)")
+    serve.add_argument("--db", type=Path, default=Path("qc-tickets.db"), help="SQLite file")
+    serve.add_argument("--assets", type=Path, default=None, help="asset folder for Run QC")
+    serve.add_argument("--root", type=Path, default=None, help="base for relative asset paths")
+    serve.add_argument("--host", default="127.0.0.1", help="default: 127.0.0.1 (this PC only)")
+    serve.add_argument("--port", type=int, default=8000)
+
     sub.add_parser("list-rules", help="list registered validators")
     return parser
 
@@ -146,6 +153,21 @@ def run_site(args: argparse.Namespace) -> int:
     return 0  # the viewer is a report; use `asset-qc validate` as the pass/fail gate
 
 
+def run_serve(args: argparse.Namespace) -> int:
+    try:
+        import uvicorn
+
+        from tracker.api import create_app
+    except ImportError as exc:
+        raise UsageError('The web app needs the app extra: pip install -e ".[app]"') from exc
+    if args.assets is not None and not args.assets.is_dir():
+        raise UsageError(f"--assets is not a folder: {args.assets}")
+    app = create_app(args.db, assets_dir=args.assets, root=args.root)
+    print(f"QC review tickets: http://{args.host}:{args.port}  (database: {args.db.as_posix()})")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    return 0
+
+
 def run_list_rules() -> int:
     for rule_id in default_registry.rule_ids:
         print(f"{rule_id:<18} {default_registry.get(rule_id).description}")
@@ -164,6 +186,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run_validate(args)
         if args.command == "site":
             return run_site(args)
+        if args.command == "serve":
+            return run_serve(args)
         return run_list_rules()
     except UsageError as exc:
         print(f"asset-qc: error: {exc}", file=sys.stderr)

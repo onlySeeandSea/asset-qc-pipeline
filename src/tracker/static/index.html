@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QC review tickets</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --panel: #e9ebed; --panel-2: #f5f6f7; --line: #cfd3d7; --row: #ffffff;
+    --ink: #1f2328; --ink-soft: #565d65; --card: #6f7377;
+    --open: #c8322a; --progress: #a66f0c; --fixed: #2f7d57; --wont: #6b7177;
+    --focus: #1b5fd1; --font: "Barlow", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--font); color: var(--ink); background: var(--panel); font-size: 15px; line-height: 1.45; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+
+  header { display: flex; align-items: center; gap: 1rem 1.5rem; flex-wrap: wrap; padding: 1rem 1.5rem 0.75rem; background: var(--panel-2); border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 1.45rem; letter-spacing: -0.01em; }
+  header .actions { margin-left: auto; display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 4px; padding: 0.45rem 0.9rem; font-weight: 600; cursor: pointer; }
+  .btn:hover { border-color: var(--ink-soft); }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.danger { background: var(--open); border-color: var(--open); color: #fff; }
+  .btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+  .tabs { display: flex; gap: 0.25rem; flex-wrap: wrap; padding: 0 1.5rem; background: var(--panel-2); border-bottom: 1px solid var(--line); }
+  .tab { border: 0; background: none; padding: 0.55rem 0.8rem; cursor: pointer; font-weight: 600; color: var(--ink-soft); border-bottom: 3px solid transparent; }
+  .tab b { font-weight: 700; margin-left: 0.3rem; color: var(--ink); }
+  .tab[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: end; padding: 1rem 1.5rem 0.5rem; }
+  .toolbar label { display: grid; gap: 0.15rem; font-size: 0.8rem; font-weight: 600; color: var(--ink-soft); }
+  .toolbar input, .toolbar select { border: 1px solid var(--line); border-radius: 4px; padding: 0.4rem 0.55rem; background: #fff; font-size: 0.95rem; min-width: 9rem; }
+  .toolbar .search input { min-width: 16rem; }
+  .toolbar .count { margin-left: auto; color: var(--ink-soft); font-weight: 600; }
+
+  main { padding: 0 1.5rem 2rem; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--row); }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 0.8rem; font-weight: 600; color: var(--ink-soft); padding: 0.6rem 0.75rem; background: var(--panel-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr:hover td { background: #f7f8f9; }
+  tr.current td { background: #eef3fb; }
+  .id { color: var(--ink-soft); font-weight: 600; white-space: nowrap; }
+  .title-btn { border: 0; background: none; padding: 0; font-weight: 700; text-align: left; cursor: pointer; }
+  .title-btn:hover { text-decoration: underline; }
+  .sub { display: block; color: var(--ink-soft); font-size: 0.82rem; overflow-wrap: anywhere; }
+  .rule { font-weight: 600; white-space: nowrap; }
+  .prio { font-weight: 700; white-space: nowrap; }
+  .prio.high { color: var(--open); } .prio.medium { color: var(--progress); } .prio.low { color: var(--ink-soft); }
+  .status-select { border: 0; border-radius: 3px; padding: 0.2rem 0.35rem; font-weight: 700; font-size: 0.85rem; cursor: pointer; color: #fff; }
+  .status-select.open { background: var(--open); } .status-select.in_progress { background: var(--progress); }
+  .status-select.fixed { background: var(--fixed); } .status-select.wont_fix { background: var(--wont); }
+  .when { color: var(--ink-soft); white-space: nowrap; font-size: 0.88rem; }
+  .who { white-space: nowrap; }
+  .show-sm { display: none; }
+  .src { font-size: 0.72rem; font-weight: 700; color: var(--ink-soft); border: 1px solid var(--line); border-radius: 2px; padding: 0 0.25rem; margin-left: 0.35rem; }
+
+  .empty { padding: 3rem 1.5rem; text-align: center; color: var(--ink-soft); }
+  .empty strong { display: block; color: var(--ink); font-size: 1.15rem; margin-bottom: 0.35rem; }
+
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(31rem, 100%); background: var(--panel-2); border-left: 1px solid var(--line);
+    box-shadow: -12px 0 30px rgba(31, 35, 40, 0.18); display: flex; flex-direction: column; z-index: 10;
+    transform: translateX(0); transition: transform 180ms ease-out; }
+  @media (prefers-reduced-motion: reduce) { .drawer { transition: none; } }
+  .drawer header { background: none; border: 0; padding: 1.1rem 1.25rem 0.5rem; }
+  .drawer h2 { margin: 0; font-size: 1.3rem; }
+  .drawer .close { margin-left: auto; }
+  .drawer form { overflow-y: auto; padding: 0.5rem 1.25rem 1.25rem; display: grid; gap: 0.8rem; }
+  .field { display: grid; gap: 0.2rem; }
+  .field label { font-weight: 600; font-size: 0.88rem; }
+  .field input, .field select, .field textarea { border: 1px solid var(--line); border-radius: 4px; padding: 0.45rem 0.55rem; background: #fff; width: 100%; }
+  .field textarea { min-height: 5.5rem; resize: vertical; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+  .form-error { color: var(--open); font-weight: 600; margin: 0; }
+  .form-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; padding-top: 0.25rem; }
+  .form-actions .spacer { flex: 1; }
+  .confirm { border: 1px solid #e3b4ae; background: #fbeceb; border-radius: 4px; padding: 0.75rem; display: grid; gap: 0.5rem; }
+  .confirm p { margin: 0; font-weight: 600; }
+  .history { border-top: 1px solid var(--line); padding-top: 0.75rem; }
+  .history h3 { margin: 0 0 0.4rem; font-size: 0.95rem; }
+  .history ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.35rem; }
+  .history li { font-size: 0.88rem; }
+  .history time { color: var(--ink-soft); margin-right: 0.4rem; }
+
+  .toast { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 0.65rem 1rem; border-radius: 5px; font-weight: 600; z-index: 20; max-width: calc(100% - 2rem); }
+  .toast.bad { background: var(--open); }
+
+  @media (max-width: 700px) {
+    header .actions { margin-left: 0; }
+    .toolbar .search input { min-width: 0; width: 100%; }
+    .toolbar .search { flex: 1 1 100%; }
+    .toolbar .count { margin-left: 0; }
+    .pair { grid-template-columns: 1fr; }
+    .hide-sm { display: none; }
+    .show-sm { display: block; font-weight: 600; }
+    td, th { padding: 0.55rem 0.5rem; }
+    .status-select { max-width: 6.8rem; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>QC review tickets</h1>
+  <div class="actions">
+    <button class="btn" type="button" id="run-qc">Run QC</button>
+    <button class="btn" type="button" id="import">Import report</button>
+    <input type="file" id="import-file" accept=".json,application/json" hidden>
+    <button class="btn primary" type="button" id="new">New ticket</button>
+  </div>
+</header>
+<nav class="tabs" aria-label="Filter by status" id="tabs"></nav>
+<div class="toolbar">
+  <label class="search">Search<input type="search" id="q" placeholder="Search tickets"></label>
+  <label>Priority<select id="f-priority"><option value="">Any</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+  <label>Assignee<select id="f-assignee"><option value="">Anyone</option></select></label>
+  <label>Sort by<select id="f-sort"><option value="updated">Last updated</option><option value="priority">Priority</option><option value="created">Newest</option><option value="asset">Asset</option></select></label>
+  <span class="count" id="count" aria-live="polite"></span>
+</div>
+<main>
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th scope="col" class="hide-sm">#</th><th scope="col">Ticket</th><th scope="col" class="hide-sm">Rule</th>
+        <th scope="col">Priority</th><th scope="col">Status</th>
+        <th scope="col" class="hide-sm">Assignee</th><th scope="col" class="hide-sm">Updated</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden></div>
+  </div>
+</main>
+
+<aside class="drawer" id="drawer" role="dialog" aria-modal="false" aria-labelledby="drawer-title" hidden>
+  <header><h2 id="drawer-title">New ticket</h2><button class="btn close" type="button" id="close">Close</button></header>
+  <form id="form" novalidate>
+    <div class="field"><label for="title">Title</label><input id="title" name="title" required maxlength="200"></div>
+    <div class="field"><label for="asset_path">Asset</label><input id="asset_path" name="asset_path" required maxlength="500" placeholder="props/crate.gltf"></div>
+    <div class="pair">
+      <div class="field"><label for="rule_id">Rule</label><select id="rule_id" name="rule_id"></select></div>
+      <div class="field"><label for="node">Node <span class="sub" style="display:inline">(optional)</span></label><input id="node" name="node" placeholder="/PRP_Crate_GRP/PRP_Crate_GEO"></div>
+    </div>
+    <div class="pair">
+      <div class="field"><label for="status">Status</label><select id="status" name="status"><option value="open">Open</option><option value="in_progress">In progress</option><option value="fixed">Fixed</option><option value="wont_fix">Won't fix</option></select></div>
+      <div class="field"><label for="priority">Priority</label><select id="priority" name="priority"><option value="high">High</option><option value="medium" selected>Medium</option><option value="low">Low</option></select></div>
+    </div>
+    <div class="pair">
+      <div class="field"><label for="severity">Severity</label><select id="severity" name="severity"><option value="ERROR">Error</option><option value="WARNING">Warning</option><option value="INFO">Info</option></select></div>
+      <div class="field"><label for="assignee">Assignee</label><input id="assignee" name="assignee" list="assignee-list" maxlength="100"><datalist id="assignee-list"></datalist></div>
+    </div>
+    <div class="field"><label for="description">What needs fixing</label><textarea id="description" name="description"></textarea></div>
+    <p class="form-error" id="form-error" role="alert" hidden></p>
+    <div class="form-actions">
+      <button class="btn primary" type="submit" id="save">Create ticket</button>
+      <span class="spacer"></span>
+      <button class="btn" type="button" id="delete" hidden>Delete</button>
+    </div>
+    <div class="confirm" id="confirm" hidden>
+      <p id="confirm-text"></p>
+      <div class="form-actions"><button class="btn danger" type="button" id="confirm-delete">Delete ticket</button><button class="btn" type="button" id="cancel-delete">Keep it</button></div>
+    </div>
+    <section class="history" id="history" hidden><h3>History</h3><ol id="events"></ol></section>
+  </form>
+</aside>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const STATUS_LABEL = { open: "Open", in_progress: "In progress", fixed: "Fixed", wont_fix: "Won't fix" };
+const PRIORITY_LABEL = { high: "High", medium: "Medium", low: "Low" };
+const FIELDS = ["title", "asset_path", "rule_id", "node", "status", "priority", "severity", "assignee", "description"];
+const state = { meta: null, stats: null, tickets: [], editing: null, opener: null,
+  filters: { status: "active", priority: "", assignee: "", q: "", sort: "updated" } };
+window.__tickets = { ready: false, count: 0 };
+
+// ------------------------------------------------------------------ API
+async function api(path, options = {}) {
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
+  if (res.status === 204) return null;
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const detail = body && body.detail;
+    const text = Array.isArray(detail)
+      ? detail.map((d) => `${(d.loc || []).filter((x) => x !== "body").join(".")}: ${d.msg}`).join("; ")
+      : detail || `Request failed (${res.status})`;
+    throw new Error(text);
+  }
+  return body;
+}
+
+// ------------------------------------------------------------------ helpers
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "class") n.className = v;
+    else if (v !== false && v != null) n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) n.append(kid instanceof Node ? kid : String(kid));
+  return n;
+}
+function ago(iso) {
+  const secs = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  if (secs < 60) return "just now";
+  if (secs < 3600) return `${Math.floor(secs / 60)} min ago`;
+  if (secs < 86400) return `${Math.floor(secs / 3600)} h ago`;
+  return new Date(iso).toLocaleDateString();
+}
+let toastTimer = null;
+function toast(message, bad = false) {
+  const t = $("toast");
+  t.textContent = message;
+  t.className = bad ? "toast bad" : "toast";
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 4500);
+}
+const fileName = (p) => p.split("/").pop();
+const folder = (p) => p.split("/").slice(0, -1).join("/");
+
+// ------------------------------------------------------------------ loading and rendering
+async function load() {
+  const f = state.filters;
+  const params = new URLSearchParams({ sort: f.sort });
+  if (f.status !== "all") params.set("status", f.status);
+  if (f.priority) params.set("priority", f.priority);
+  if (f.assignee) params.set("assignee", f.assignee);
+  if (f.q.trim()) params.set("q", f.q.trim());
+  const [tickets, stats] = await Promise.all([api(`/api/tickets?${params}`), api("/api/stats")]);
+  state.tickets = tickets;
+  state.stats = stats;
+  renderTabs();
+  renderAssignees();
+  renderRows();
+  window.__tickets.count = tickets.length;
+}
+
+function renderTabs() {
+  const s = state.stats.status;
+  const tabs = [["active", "Needs work", s.open + s.in_progress], ["open", "Open", s.open], ["in_progress", "In progress", s.in_progress],
+    ["fixed", "Fixed", s.fixed], ["wont_fix", "Won't fix", s.wont_fix], ["all", "All", state.stats.total]];
+  $("tabs").replaceChildren(...tabs.map(([key, label, n]) =>
+    el("button", { class: "tab", type: "button", "aria-pressed": String(state.filters.status === key), "data-status": key,
+      onclick: () => { state.filters.status = key; load().catch(fail); } }, label, el("b", {}, n))));
+}
+
+function renderAssignees() {
+  const select = $("f-assignee");
+  const current = state.filters.assignee;
+  select.replaceChildren(el("option", { value: "" }, "Anyone"),
+    ...state.stats.assignees.map((a) => el("option", { value: a, selected: a === current }, a)));
+  $("assignee-list").replaceChildren(...state.stats.assignees.map((a) => el("option", { value: a })));
+}
+
+function renderRows() {
+  const rows = state.tickets.map((t) => {
+    const statusSelect = el("select", { class: `status-select ${t.status}`, "aria-label": `Status of ticket ${t.id}`,
+      onchange: async (e) => {
+        try {
+          await api(`/api/tickets/${t.id}`, { method: "PATCH", body: JSON.stringify({ status: e.target.value }) });
+          toast(`Ticket #${t.id} is now ${STATUS_LABEL[e.target.value].toLowerCase()}`);
+          await load();
+          if (state.editing === t.id) openEdit(t.id);
+        } catch (err) { fail(err); }
+      } }, ...Object.entries(STATUS_LABEL).map(([v, l]) => el("option", { value: v, selected: v === t.status }, l)));
+    return el("tr", { class: state.editing === t.id ? "current" : "", "data-id": t.id },
+      el("td", { class: "id hide-sm" }, `#${t.id}`),
+      el("td", {}, el("button", { class: "title-btn", type: "button", onclick: (e) => openEdit(t.id, e.currentTarget) }, t.title),
+        t.source === "qc" ? el("span", { class: "src", title: "Created by a QC run" }, "QC") : null,
+        el("span", { class: "sub", title: t.asset_path }, fileName(t.asset_path), folder(t.asset_path) ? ` in ${folder(t.asset_path)}` : ""),
+        el("span", { class: "sub show-sm" }, t.rule_id)),
+      el("td", { class: "hide-sm" }, el("span", { class: "rule" }, t.rule_id), t.node ? el("span", { class: "sub" }, t.node) : null),
+      el("td", {}, el("span", { class: `prio ${t.priority}` }, PRIORITY_LABEL[t.priority])),
+      el("td", {}, statusSelect),
+      el("td", { class: "hide-sm who" }, t.assignee || el("span", { class: "sub" }, "Unassigned")),
+      el("td", { class: "when hide-sm" }, el("time", { datetime: t.updated_at, title: t.updated_at }, ago(t.updated_at))));
+  });
+  $("rows").replaceChildren(...rows);
+  const empty = $("empty");
+  empty.hidden = rows.length > 0;
+  if (!rows.length) {
+    const filtered = state.filters.q || state.filters.priority || state.filters.assignee || state.filters.status !== "all";
+    empty.replaceChildren(
+      el("strong", {}, state.stats.total === 0 ? "No tickets yet" : "No tickets match these filters"),
+      state.stats.total === 0
+        ? (state.meta.assets_dir ? "Run QC to create a ticket for every failing check, or add one with New ticket." : "Import a QC report or add a ticket with New ticket.")
+        : (filtered ? "Change the status tab, search or filters to see more." : ""));
+  }
+  $("count").textContent = `${rows.length} ticket${rows.length === 1 ? "" : "s"}`;
+}
+
+function fail(err) { toast(err.message || String(err), true); }
+
+// ------------------------------------------------------------------ drawer: create / edit / delete
+function setForm(values) {
+  for (const f of FIELDS) $(f).value = values[f] ?? "";
+}
+function openDrawer(opener) {
+  state.opener = opener || document.activeElement;
+  $("drawer").hidden = false;
+  $("form-error").hidden = true;
+  $("confirm").hidden = true;
+  $("title").focus();
+}
+function closeDrawer() {
+  $("drawer").hidden = true;
+  state.editing = null;
+  renderRows();
+  if (state.opener && document.contains(state.opener)) state.opener.focus();
+}
+function openNew(opener) {
+  state.editing = null;
+  $("drawer-title").textContent = "New ticket";
+  $("save").textContent = "Create ticket";
+  $("delete").hidden = true;
+  $("history").hidden = true;
+  setForm({ status: "open", priority: "medium", severity: "ERROR", rule_id: state.meta.rules[0] });
+  openDrawer(opener);
+  renderRows();
+}
+async function openEdit(id, opener) {
+  try {
+    const [ticket, events] = await Promise.all([api(`/api/tickets/${id}`), api(`/api/tickets/${id}/events`)]);
+    state.editing = id;
+    $("drawer-title").textContent = `Ticket #${id}`;
+    $("save").textContent = "Save changes";
+    $("delete").hidden = false;
+    setForm(ticket);
+    $("events").replaceChildren(...events.slice().reverse().map((e) =>
+      el("li", {}, el("time", { datetime: e.at, title: e.at }, ago(e.at)), e.detail)));
+    $("history").hidden = false;
+    if ($("drawer").hidden) openDrawer(opener);
+    else { $("form-error").hidden = true; $("confirm").hidden = true; }
+    renderRows();
+  } catch (err) { fail(err); }
+}
+
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const data = Object.fromEntries(FIELDS.map((f) => [f, $(f).value.trim()]));
+  data.node = data.node || null;
+  const missing = ["title", "asset_path"].filter((f) => !data[f]);
+  if (missing.length) {
+    $("form-error").textContent = `Fill in: ${missing.map((m) => (m === "asset_path" ? "Asset" : "Title")).join(", ")}`;
+    $("form-error").hidden = false;
+    $(missing[0]).focus();
+    return;
+  }
+  try {
+    if (state.editing) {
+      const id = state.editing;
+      await api(`/api/tickets/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+      toast(`Ticket #${id} saved`);
+      await load();
+      await openEdit(id);
+    } else {
+      const created = await api("/api/tickets", { method: "POST", body: JSON.stringify(data) });
+      toast(`Ticket #${created.id} created`);
+      await load();
+      await openEdit(created.id);
+    }
+  } catch (err) {
+    $("form-error").textContent = err.message;
+    $("form-error").hidden = false;
+  }
+});
+$("delete").addEventListener("click", () => {
+  $("confirm-text").textContent = `Delete ticket #${state.editing} and its history? This can't be undone.`;
+  $("confirm").hidden = false;
+  $("confirm-delete").focus();
+});
+$("cancel-delete").addEventListener("click", () => { $("confirm").hidden = true; $("delete").focus(); });
+$("confirm-delete").addEventListener("click", async () => {
+  const id = state.editing;
+  try {
+    await api(`/api/tickets/${id}`, { method: "DELETE" });
+    toast(`Ticket #${id} deleted`);
+    closeDrawer();
+    await load();
+  } catch (err) { fail(err); }
+});
+$("close").addEventListener("click", closeDrawer);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("drawer").hidden) closeDrawer(); });
+$("new").addEventListener("click", (e) => openNew(e.currentTarget));
+
+// ------------------------------------------------------------------ QC run and import
+function syncMessage(r) {
+  const parts = [`${r.created} new`, `${r.reopened} reopened`, `${r.closed} closed`];
+  return `QC checked ${r.assets} asset${r.assets === 1 ? "" : "s"}: ${parts.join(", ")}`;
+}
+$("run-qc").addEventListener("click", async (e) => {
+  const button = e.currentTarget;
+  button.disabled = true;
+  button.textContent = "Running QC…";
+  try {
+    const result = await api("/api/qc/run", { method: "POST" });
+    toast(syncMessage(result));
+    await load();
+  } catch (err) { fail(err); } finally {
+    button.textContent = "Run QC";
+    button.disabled = !state.meta.assets_dir;
+  }
+});
+$("import").addEventListener("click", () => $("import-file").click());
+$("import-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const report = JSON.parse(await file.text());
+    const result = await api("/api/qc/import", { method: "POST", body: JSON.stringify(report) });
+    toast(syncMessage(result));
+    await load();
+  } catch (err) {
+    fail(err instanceof SyntaxError ? new Error(`${file.name} is not valid JSON`) : err);
+  }
+});
+
+// ------------------------------------------------------------------ filters
+let searchTimer = null;
+$("q").addEventListener("input", (e) => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { state.filters.q = e.target.value; load().catch(fail); }, 250);
+});
+$("f-priority").addEventListener("change", (e) => { state.filters.priority = e.target.value; load().catch(fail); });
+$("f-assignee").addEventListener("change", (e) => { state.filters.assignee = e.target.value; load().catch(fail); });
+$("f-sort").addEventListener("change", (e) => { state.filters.sort = e.target.value; load().catch(fail); });
+
+// ------------------------------------------------------------------ start
+(async () => {
+  try {
+    state.meta = await api("/api/meta");
+    $("rule_id").replaceChildren(...state.meta.rules.map((r) => el("option", { value: r }, r)));
+    const run = $("run-qc");
+    run.disabled = !state.meta.assets_dir;
+    run.title = state.meta.assets_dir ? `Check every asset in ${state.meta.assets_dir}` : "Start the server with --assets <folder> to enable";
+    await load();
+  } catch (err) { fail(err); }
+  window.__tickets.ready = true;
+})();
+</script>
+</body>
+</html>

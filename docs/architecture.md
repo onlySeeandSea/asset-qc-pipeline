@@ -54,6 +54,8 @@ flowchart TB
         Pipeline --> Exit
         Viewer[["3D QC viewer<br/>index.html + three.js"]]
         Pipeline -->|asset-qc site| Viewer
+        Tickets[("QC review tickets<br/>FastAPI + SQLite")]
+        Report -->|Run QC / import| Tickets
     end
 
     subgraph QA["Quality gates"]
@@ -128,6 +130,16 @@ Every record carries `asset_path`, `rule_id`, `severity`, `message`, and optiona
 `node` and `details`. A run on one asset writes that asset's report; a run on several
 writes `{"assets": [...], "summary": {...}}`. Exit code: `0` no errors, `1` any ERROR
 (or any WARNING with `--fail-on warning`), `2` usage error.
+
+### QC review tickets (`src/tracker/`)
+
+A CRUD management app for the fix work. `store.py` keeps tickets and their change history
+in SQLite (standard library) and syncs QC reports into tickets: a new failure creates a
+ticket, a returning failure reopens a fixed one, and a failure that disappears closes its
+ticket. Problems are matched by a fingerprint of asset, rule, node and message shape
+(numbers ignored). `api.py` is a FastAPI app over the store (REST API plus the page in
+`static/index.html`); `asset-qc serve` runs it with uvicorn. The tracker depends on core
+and validators, never the other way round, and never imports a DCC API.
 
 ### Website (walkthrough + 3D viewer)
 
